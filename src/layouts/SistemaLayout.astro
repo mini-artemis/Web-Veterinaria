@@ -17,6 +17,7 @@ const pestanas = esUsuario
       { href: '/sistema', icono: '🏠', texto: 'Inicio', visible: true },
       { href: '/sistema/citas', icono: '📅', texto: 'Citas', visible: true },
       { href: '/sistema/visitas', icono: '🐾', texto: 'Mi tarjetón', visible: true },
+      { href: '/sistema/trazabilidad', icono: '🧬', texto: 'Insumos', visible: true },
     ]
   : [
       { href: '/sistema', icono: '👤', texto: 'Mi perfil', visible: true },
@@ -29,6 +30,12 @@ const pestanas = esUsuario
       { href: '/sistema/empleados', icono: '👥', texto: 'Empleados', visible: puede(usuario, 'empleados.ver') },
       { href: '/sistema/tarjetones', icono: '🐾', texto: 'Visitas y sellos', visible: puede(usuario, 'visitas.gestionar') },
       { href: '/sistema/inventario', icono: '📦', texto: 'Inventario', visible: puede(usuario, 'inventario.ver') },
+      {
+        href: '/sistema/trazabilidad',
+        icono: '🧬',
+        texto: 'Lotes e insumos',
+        visible: puede(usuario, 'trazabilidad.administrar') || usuario.rol === 'Administrador',
+      },
       { href: '/sistema/proveedores', icono: '🚚', texto: 'Proveedores', visible: puede(usuario, 'inventario.ver') },
       { href: '/sistema/usuarios', icono: '🔐', texto: 'Usuarios', visible: puede(usuario, 'usuarios.administrar') },
       { href: '/sistema/citas', icono: '📅', texto: 'Citas', visible: puede(usuario, 'citas.administrar') },

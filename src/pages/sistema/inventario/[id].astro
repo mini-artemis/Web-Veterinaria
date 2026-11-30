@@ -91,7 +91,14 @@ const { categorias, proveedores } = puede(usuario, 'inventario.editar') ? await 
 ---
 
 <SistemaLayout title={producto.nombre}>
-  <p><a href="/sistema/inventario">← Volver al inventario</a></p>
+  <div class="sis-acciones">
+    <p style="margin: 0;"><a href="/sistema/inventario">← Volver al inventario</a></p>
+    {(puede(usuario, 'trazabilidad.administrar') || usuario.rol === 'Administrador') && (
+      <a href={`/sistema/trazabilidad?vista=lotes&q_lote=${encodeURIComponent(producto.codigo)}`} class="sis-btn-sec sis-btn-link">
+        🧬 Ver lotes e insumos
+      </a>
+    )}
+  </div>
   {mensaje && <p class="sis-alerta sis-alerta-ok" role="status">{mensaje}</p>}
   {error && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
   {!producto.activo && <p class="sis-alerta sis-alerta-error">Este producto está dado de baja.</p>}

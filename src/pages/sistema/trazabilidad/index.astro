@@ -1,0 +1,1875 @@
+---
+import SistemaLayout from '../../../layouts/SistemaLayout.astro';
+import { puede } from '../../../lib/auth';
+import { ahoraEnMexico } from '../../../lib/citas';
+import { entero, fechaHora, texto } from '../../../lib/forms';
+import {
+  actualizarLoteConAuditoria,
+  anularMovimientoConRastro,
+  asegurarEsquemaTrazabilidad,
+  cambiarEstadoLoteConAuditoria,
+  catalogosTrazabilidad,
+  consultarAfectadosPorLote,
+  consultarOrigenPorCliente,
+  consultarRespaldoClientePropio,
+  crearRecepcionLote,
+  editarMovimientoConAuditoria,
+  ESTADOS_LOTE,
+  ESTADOS_MOVIMIENTO_TRZ,
+  ETIQUETA_ACCION_BITACORA,
+  ETIQUETA_ESTADO_LOTE,
+  ETIQUETA_ESTADO_MOV,
+  ETIQUETA_TIPO_MOV,
+  leerEdicionLote,
+  leerEdicionMovimiento,
+  leerNuevoLote,
+  leerNuevoMovimiento,
+  listarBitacora,
+  listarLotes,
+  listarMovimientos,
+  registrarMovimientoTrazabilidad,
+  TIPOS_MOVIMIENTO_TRZ,
+  type EstadoLote,
+  type EstadoMovimientoTrz,
+  type TipoMovimientoTrz,
+} from '../../../lib/trazabilidad';
+
+export const prerender = false;
+
+const usuario = Astro.locals.usuario!;
+const esAdmin = puede(usuario, 'trazabilidad.administrar') || usuario.rol === 'Administrador';
+const esCliente = usuario.rol === 'Usuario' || puede(usuario, 'trazabilidad.cliente');
+
+if (!esAdmin && !esCliente) {
+  return new Response('No tienes permiso para acceder al módulo de Lotes e insumos.', { status: 403 });
+}
+
+await asegurarEsquemaTrazabilidad();
+
+const { fecha: hoy } = ahoraEnMexico();
+
+// =====================================================================
+// MODO CLIENTE: Solo consulta el respaldo de trazabilidad de SUS propios servicios
+// =====================================================================
+if (!esAdmin) {
+  if (Astro.request.method === 'POST') {
+    return new Response('Solo el Administrador puede gestionar o modificar registros de trazabilidad.', { status: 403 });
+  }
+}
+
+let mensaje = '';
+let error = '';
+type VistaTab = 'consultas' | 'lotes' | 'movimientos' | 'bitacora';
+const vistaParam = Astro.url.searchParams.get('vista');
+let vistaActiva: VistaTab =
+  vistaParam === 'lotes' || vistaParam === 'movimientos' || vistaParam === 'bitacora' ? vistaParam : 'consultas';
+
+let abrirModal: '' | 'nuevo_lote' | 'editar_lote' | 'estado_lote' | 'nuevo_mov' | 'editar_mov' | 'anular_mov' = '';
+let valoresForm: Record<string, string> = {};
+
+// =====================================================================
+// ACCIONES POST (EXCLUSIVAS DEL ADMINISTRADOR)
+// =====================================================================
+if (esAdmin && Astro.request.method === 'POST') {
+  const datos = await Astro.request.formData();
+  const accion = texto(datos, 'accion');
+  const vistaPost = texto(datos, 'vista');
+  if (vistaPost === 'consultas' || vistaPost === 'lotes' || vistaPost === 'movimientos' || vistaPost === 'bitacora') {
+    vistaActiva = vistaPost;
+  }
+
+  for (const [k, v] of datos.entries()) {
+    if (typeof v === 'string') valoresForm[k] = v;
+  }
+
+  try {
+    if (accion === 'crear_lote') {
+      vistaActiva = 'lotes';
+      const leido = leerNuevoLote(datos);
+      if (leido.error) {
+        error = leido.error;
+        abrirModal = 'nuevo_lote';
+      } else {
+        const res = await crearRecepcionLote(leido.lote!, usuario.id);
+        mensaje = `Recepción registrada con código ${res.codigo} y folio de entrada ${res.folio}. El inventario se actualizó automáticamente.`;
+        valoresForm = {};
+      }
+    } else if (accion === 'editar_lote') {
+      vistaActiva = 'lotes';
+      const leido = leerEdicionLote(datos);
+      if (leido.error) {
+        error = leido.error;
+        abrirModal = 'editar_lote';
+      } else {
+        const codigo = await actualizarLoteConAuditoria(leido.edicion!, usuario.id);
+        mensaje = `Lote ${codigo} corregido correctamente. El motivo y los valores previos quedaron registrados en la bitácora inmutable.`;
+        valoresForm = {};
+      }
+    } else if (accion === 'estado_lote') {
+      const id = entero(datos, 'id');
+      const nuevoEstadoRaw = texto(datos, 'nuevo_estado');
+      const nuevoEstado: 'activo' | 'cuarentena' | 'anulado' =
+        nuevoEstadoRaw === 'cuarentena' ? 'cuarentena' : nuevoEstadoRaw === 'anulado' ? 'anulado' : 'activo';
+      const motivo = texto(datos, 'motivo');
+      const empleadoId = entero(datos, 'empleado_id');
+
+      if (!Number.isInteger(id) || id <= 0) {
+        error = 'Lote no válido.';
+        abrirModal = 'estado_lote';
+      } else if (!Number.isInteger(empleadoId) || empleadoId <= 0) {
+        error = 'Selecciona el empleado responsable de esta decisión.';
+        abrirModal = 'estado_lote';
+      } else if (motivo.length < 5) {
+        error = 'Debes indicar un motivo (mínimo 5 caracteres) para cambiar el estado o anular el lote.';
+        abrirModal = 'estado_lote';
+      } else {
+        const res = await cambiarEstadoLoteConAuditoria({
+          id,
+          nuevoEstado,
+          motivo,
+          empleadoId,
+          usuarioId: usuario.id,
+        });
+        mensaje = `Lote ${res.codigo} actualizado a estado "${ETIQUETA_ESTADO_LOTE[res.estado]}" con rastro en bitácora.`;
+        valoresForm = {};
+      }
+    } else if (accion === 'crear_movimiento') {
+      vistaActiva = 'movimientos';
+      const leido = leerNuevoMovimiento(datos);
+      if (leido.error) {
+        error = leido.error;
+        abrirModal = 'nuevo_mov';
+      } else {
+        const res = await registrarMovimientoTrazabilidad(leido.movimiento!, usuario.id);
+        mensaje = `Movimiento ${res.folio} registrado correctamente. El saldo del lote y del inventario fue descontado.`;
+        valoresForm = {};
+      }
+    } else if (accion === 'editar_movimiento') {
+      vistaActiva = 'movimientos';
+      const leido = leerEdicionMovimiento(datos);
+      if (leido.error) {
+        error = leido.error;
+        abrirModal = 'editar_mov';
+      } else {
+        const folio = await editarMovimientoConAuditoria(leido.edicion!, usuario.id);
+        mensaje = `Movimiento ${folio} corregido con rastro y motivo guardados en bitácora.`;
+        valoresForm = {};
+      }
+    } else if (accion === 'anular_movimiento') {
+      vistaActiva = 'movimientos';
+      const id = entero(datos, 'id');
+      const motivoAnulacion = texto(datos, 'motivo_anulacion');
+      const empleadoId = entero(datos, 'empleado_id');
+      if (!Number.isInteger(id) || id <= 0) {
+        error = 'Movimiento no válido.';
+        abrirModal = 'anular_mov';
+      } else if (!Number.isInteger(empleadoId) || empleadoId <= 0) {
+        error = 'Selecciona el empleado responsable de la anulación.';
+        abrirModal = 'anular_mov';
+      } else if (motivoAnulacion.length < 5) {
+        error = 'Debes indicar el motivo de la anulación (mínimo 5 caracteres).';
+        abrirModal = 'anular_mov';
+      } else {
+        const res = await anularMovimientoConRastro({
+          id,
+          motivoAnulacion,
+          empleadoId,
+          usuarioId: usuario.id,
+        });
+        mensaje = `Movimiento ${res.folioAnulado} anulado sin eliminar historial. Se generó el reverso ${res.folioReverso} y se restauró el saldo.`;
+        valoresForm = {};
+      }
+    }
+  } catch (err) {
+    error = err instanceof Error ? err.message : 'No se pudo completar la operación.';
+    if (accion === 'crear_lote') abrirModal = 'nuevo_lote';
+    else if (accion === 'editar_lote') abrirModal = 'editar_lote';
+    else if (accion === 'estado_lote') abrirModal = 'estado_lote';
+    else if (accion === 'crear_movimiento') abrirModal = 'nuevo_mov';
+    else if (accion === 'editar_movimiento') abrirModal = 'editar_mov';
+    else if (accion === 'anular_movimiento') abrirModal = 'anular_mov';
+  }
+}
+
+// =====================================================================
+// CONSULTAS SEGÚN EL ROL
+// =====================================================================
+const qClientePropio = (Astro.url.searchParams.get('q') ?? '').trim();
+const registrosClientePropio = !esAdmin ? await consultarRespaldoClientePropio(usuario.id, qClientePropio) : [];
+const vigentesClientePropio = registrosClientePropio.filter((r) => r.estado !== 'anulado');
+const mascotasClientePropio = new Set(vigentesClientePropio.map((r) => r.mascota).filter(Boolean)).size;
+const proveedoresClientePropio = new Set(vigentesClientePropio.map((r) => r.proveedor_id)).size;
+
+// Consultas para Administrador
+const loteConsultaId = Number(Astro.url.searchParams.get('lote_id')) || 0;
+const loteConsultaQ = (Astro.url.searchParams.get('lote_q') ?? '').trim();
+const clienteConsultaId = Number(Astro.url.searchParams.get('cliente_id')) || 0;
+const clienteConsultaQ = (Astro.url.searchParams.get('cliente_q') ?? '').trim();
+
+const qLote = (Astro.url.searchParams.get('q_lote') ?? '').trim();
+const estadoLoteFiltro = (Astro.url.searchParams.get('estado_lote') ?? '').trim();
+const proveedorFiltro = Number(Astro.url.searchParams.get('proveedor_id')) || 0;
+
+const qMov = (Astro.url.searchParams.get('q_mov') ?? '').trim();
+const tipoMovFiltro = (Astro.url.searchParams.get('tipo_mov') ?? '').trim();
+const estadoMovFiltro = (Astro.url.searchParams.get('estado_mov') ?? '').trim();
+
+const [
+  todosLotes,
+  lotesFiltrados,
+  movimientosFiltrados,
+  bitacora,
+  catalogos,
+  resultadoQ1,
+  resultadoQ2,
+] = esAdmin
+  ? await Promise.all([
+      listarLotes(),
+      listarLotes({ q: qLote, estado: estadoLoteFiltro, proveedorId: proveedorFiltro }),
+      listarMovimientos({ q: qMov, tipo: tipoMovFiltro, estado: estadoMovFiltro }),
+      listarBitacora(120),
+      catalogosTrazabilidad(),
+      loteConsultaId > 0 || loteConsultaQ
+        ? consultarAfectadosPorLote(loteConsultaId, loteConsultaQ)
+        : Promise.resolve({ lotes: [], dispensaciones: [] }),
+      clienteConsultaId > 0 || clienteConsultaQ
+        ? consultarOrigenPorCliente(clienteConsultaId, clienteConsultaQ)
+        : Promise.resolve({ cliente: null, registros: [] }),
+    ])
+  : [
+      [],
+      [],
+      [],
+      [],
+      { productos: [], proveedores: [], empleados: [], clientes: [], servicios: [], visitasRecientes: [] },
+      { lotes: [], dispensaciones: [] },
+      { cliente: null, registros: [] },
+    ];
+
+const lotesActivosDisponibles = todosLotes.filter((l) => l.estado === 'activo' && l.cantidad_disponible > 0);
+const lotesEnCuarentena = todosLotes.filter((l) => l.estado === 'cuarentena').length;
+const dispensacionesVigentesQ1 = resultadoQ1.dispensaciones.filter((d) => d.estado !== 'anulado');
+const clientesUnicosQ1 = new Set(dispensacionesVigentesQ1.map((d) => d.cliente_id).filter(Boolean)).size;
+const unidadesDispensadasQ1 = dispensacionesVigentesQ1.reduce((acc, d) => acc + d.cantidad, 0);
+
+const registrosVigentesQ2 = resultadoQ2.registros.filter((r) => r.estado !== 'anulado');
+const proveedoresUnicosQ2 = new Set(registrosVigentesQ2.map((r) => r.proveedor_id)).size;
+
+function badgeClaseEstadoLote(estado: EstadoLote) {
+  if (estado === 'activo') return 'sis-badge-ok';
+  if (estado === 'cuarentena') return 'sis-badge-alerta';
+  if (estado === 'agotado') return 'sis-badge-aviso';
+  return 'trz-badge-neutro';
+}
+
+function badgeClaseEstadoMov(estado: EstadoMovimientoTrz) {
+  if (estado === 'vigente') return 'sis-badge-ok';
+  if (estado === 'corregido') return 'sis-badge-aviso';
+  return 'sis-badge-alerta';
+}
+
+function badgeClaseTipoMov(tipo: TipoMovimientoTrz) {
+  if (tipo === 'entrada') return 'sis-badge-ok';
+  if (tipo === 'dispensacion') return 'trz-badge-clinico';
+  if (tipo === 'merma') return 'sis-badge-alerta';
+  if (tipo === 'anulacion') return 'trz-badge-neutro';
+  return 'sis-badge-aviso';
+}
+
+function resumirJson(obj: Record<string, unknown> | null) {
+  if (!obj) return '';
+  return Object.entries(obj)
+    .filter(([, v]) => v !== null && v !== undefined && v !== '')
+    .map(([k, v]) => `${k.replaceAll('_', ' ')}: ${String(v)}`)
+    .join(' · ');
+}
+---
+
+<SistemaLayout title={esAdmin ? 'Lotes e insumos' : 'Insumos'}>
+  {!esAdmin ? (
+    /* ===================================================================== */
+    /* VISTA EXCLUSIVA PARA EL CLIENTE (SOLO SUS PROPIOS SERVICIOS)          */
+    /* ===================================================================== */
+    <>
+      <div class="sis-card trz-banner-cliente">
+        <div>
+          <h2>Transparencia y seguridad para tus mascotas</h2>
+          <p class="sis-muted">
+            Aquí puedes consultar el respaldo de trazabilidad de los medicamentos, vacunas e insumos utilizados o entregados
+            exclusivamente en tus servicios: número de lote, caducidad, proveedor de origen, entrega en clínica y especialista responsable.
+          </p>
+        </div>
+        <div class="sellos-kpis-compactos">
+          <div class="sellos-kpi-pill">
+            <span class="sellos-kpi-val">{vigentesClientePropio.length}</span>
+            <div>
+              <strong>Insumos respaldados</strong>
+              <span>En tus servicios vigentes</span>
+            </div>
+          </div>
+          <div class="sellos-kpi-pill">
+            <span class="sellos-kpi-val">{mascotasClientePropio}</span>
+            <div>
+              <strong>Mascotas</strong>
+              <span>Con registro trazable</span>
+            </div>
+          </div>
+          <div class="sellos-kpi-pill">
+            <span class="sellos-kpi-val">{proveedoresClientePropio}</span>
+            <div>
+              <strong>Proveedores verificados</strong>
+              <span>Origen documentado</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sis-acciones">
+        <form method="get" class="sis-filtros" role="search">
+          <label>
+            Buscar en mi respaldo
+            <input
+              type="search"
+              name="q"
+              value={qClientePropio}
+              placeholder="Producto, lote, mascota, servicio o proveedor..."
+            />
+          </label>
+          <button type="submit" class="sis-btn-sec">Buscar</button>
+          {qClientePropio && <a href="/sistema/trazabilidad" class="sis-btn-sec sis-btn-link">Limpiar</a>}
+        </form>
+        <a href="/sistema/visitas" class="sis-btn-sec sis-btn-link">Ver mi tarjetón e historial →</a>
+      </div>
+
+      {registrosClientePropio.length === 0 ? (
+        <div class="sis-card">
+          <p class="sis-muted" style="margin: 0;">
+            {qClientePropio
+              ? 'No se encontraron insumos que coincidan con tu búsqueda.'
+              : 'Aún no hay productos o insumos trazables registrados en tus servicios. Cuando en una consulta o servicio se aplique una vacuna, medicamento o insumo, su respaldo aparecerá aquí automáticamente.'}
+          </p>
+        </div>
+      ) : (
+        <div class="trz-cards-cliente">
+          {registrosClientePropio.map((r) => (
+            <article class:list={['sis-card trz-cliente-card', { 'trz-card-anulada': r.estado === 'anulado' }]}>
+              <header class="trz-cliente-card-head">
+                <div>
+                  <div class="trz-badges-linea">
+                    <span class="trab-codigo">{r.folio}</span>
+                    <span class:list={['sis-badge sis-badge-sin-margen', badgeClaseEstadoMov(r.estado)]}>
+                      {ETIQUETA_ESTADO_MOV[r.estado]}
+                    </span>
+                    {r.lote_estado === 'cuarentena' && (
+                      <span class="sis-badge sis-badge-sin-margen sis-badge-alerta">Aviso sanitario: lote en revisión</span>
+                    )}
+                  </div>
+                  <h3>{r.producto_nombre}</h3>
+                  <p class="sis-muted sis-texto-chico">
+                    Código {r.producto_codigo} · Cantidad: <strong>{r.cantidad} {r.producto_unidad}</strong> · {fechaHora(r.fecha)}
+                  </p>
+                </div>
+                <div class="trz-cliente-servicio-pill">
+                  <strong>{r.mascota ?? 'Servicio general'}</strong>
+                  <span>{r.servicio_nombre ?? r.motivo}</span>
+                </div>
+              </header>
+
+              <div class="trz-cadena-grid">
+                <div class="trz-cadena-bloque">
+                  <span class="trz-cadena-paso">1. Origen y entrega</span>
+                  <strong>{r.proveedor_nombre}</strong>
+                  {r.proveedor_razon_social && <span class="sis-muted sis-texto-chico">{r.proveedor_razon_social}</span>}
+                  <span class="sis-texto-chico">Entrega / Factura: <code>{r.folio_entrega}</code></span>
+                  <span class="sis-muted sis-texto-chico">Recibido en clínica: {r.fecha_recepcion}</span>
+                </div>
+
+                <div class="trz-cadena-bloque">
+                  <span class="trz-cadena-paso">2. Identificación del lote</span>
+                  <strong>Lote {r.numero_lote}</strong>
+                  <span class="sis-texto-chico">Seguimiento interno: <code>{r.codigo_seguimiento}</code></span>
+                  <span class="sis-muted sis-texto-chico">
+                    Caducidad: {r.fecha_caducidad ?? 'Sin caducidad aplicable'}
+                  </span>
+                </div>
+
+                <div class="trz-cadena-bloque">
+                  <span class="trz-cadena-paso">3. Especialista responsable</span>
+                  <strong>{r.empleado_nombre}</strong>
+                  <span class="sis-texto-chico">{r.empleado_puesto}</span>
+                  {r.empleado_cedula && <span class="sis-muted sis-texto-chico">Cédula prof.: {r.empleado_cedula}</span>}
+                  <span class="sis-muted sis-texto-chico">Indicación: {r.motivo}</span>
+                </div>
+              </div>
+
+              {r.estado === 'corregido' && r.ultima_correccion_motivo && (
+                <p class="trz-nota-auditoria">
+                  <strong>Nota de corrección:</strong> {r.ultima_correccion_motivo}
+                </p>
+              )}
+              {r.estado === 'anulado' && r.motivo_anulacion && (
+                <p class="trz-nota-auditoria trz-nota-anulada">
+                  <strong>Registro anulado ({r.anulado_en ? fechaHora(r.anulado_en) : '—'}):</strong> {r.motivo_anulacion}
+                </p>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </>
+  ) : (
+    /* ===================================================================== */
+    /* VISTA COMPLETA DEL ADMINISTRADOR (CRUD + 2 CONSULTAS + BITÁCORA)      */
+    /* ===================================================================== */
+    <>
+      {mensaje && <p class="sis-alerta sis-alerta-ok" role="status">{mensaje}</p>}
+      {error && !abrirModal && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+
+      <!-- Indicadores principales + acciones rápidas -->
+      <div class="sellos-top">
+        <div class="sellos-kpis-compactos">
+          <div class:list={['sellos-kpi-pill', { 'sellos-kpi-alerta': lotesEnCuarentena > 0 }]}>
+            <span class="sellos-kpi-val">{todosLotes.length}</span>
+            <div>
+              <strong>Lotes registrados</strong>
+              <span>
+                {lotesActivosDisponibles.length} disponibles
+                {lotesEnCuarentena > 0 ? ` · ${lotesEnCuarentena} en cuarentena` : ''}
+              </span>
+            </div>
+          </div>
+          <div class="sellos-kpi-pill">
+            <span class="sellos-kpi-val">{movimientosFiltrados.length}</span>
+            <div>
+              <strong>Movimientos trazados</strong>
+              <span>Historial íntegro (sin borrados)</span>
+            </div>
+          </div>
+          <div class="sellos-kpi-pill">
+            <span class="sellos-kpi-val">{bitacora.length}</span>
+            <div>
+              <strong>Eventos en bitácora</strong>
+              <span>Altas, correcciones y anulaciones</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sellos-top-acciones">
+          <button type="button" id="btn-nuevo-lote" class="sis-btn-sec">+ Recibir lote</button>
+          <button type="button" id="btn-nuevo-mov" class="vet-btn-primary">+ Dispensar / registrar salida</button>
+        </div>
+      </div>
+
+      <!-- Sub-pestañas del módulo -->
+      <div class="sellos-subtabs" role="tablist" aria-label="Secciones de lotes e insumos">
+        <button
+          type="button"
+          role="tab"
+          id="tab-consultas"
+          aria-controls="panel-consultas"
+          aria-selected={vistaActiva === 'consultas' ? 'true' : 'false'}
+          class:list={['sellos-subtab', { activo: vistaActiva === 'consultas' }]}
+          data-panel="consultas"
+        >
+          🔎 Consulta rápida (2 preguntas)
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id="tab-lotes"
+          aria-controls="panel-lotes"
+          aria-selected={vistaActiva === 'lotes' ? 'true' : 'false'}
+          class:list={['sellos-subtab', { activo: vistaActiva === 'lotes' }]}
+          data-panel="lotes"
+        >
+          📦 Lotes y entregas
+          <span class:list={['sellos-subtab-num', { alerta: lotesEnCuarentena > 0 }]}>{todosLotes.length}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id="tab-movimientos"
+          aria-controls="panel-movimientos"
+          aria-selected={vistaActiva === 'movimientos' ? 'true' : 'false'}
+          class:list={['sellos-subtab', { activo: vistaActiva === 'movimientos' }]}
+          data-panel="movimientos"
+        >
+          💉 Dispensaciones y movimientos
+          <span class="sellos-subtab-num">{movimientosFiltrados.length}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id="tab-bitacora"
+          aria-controls="panel-bitacora"
+          aria-selected={vistaActiva === 'bitacora' ? 'true' : 'false'}
+          class:list={['sellos-subtab', { activo: vistaActiva === 'bitacora' }]}
+          data-panel="bitacora"
+        >
+          📜 Bitácora inmutable
+          <span class="sellos-subtab-num">{bitacora.length}</span>
+        </button>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- PANEL 1: CONSULTA RÁPIDA (LAS 2 PREGUNTAS EN SEGUNDOS)          -->
+      <!-- =============================================================== -->
+      <div id="panel-consultas" role="tabpanel" aria-labelledby="tab-consultas" hidden={vistaActiva !== 'consultas'}>
+        <div class="trz-consultas-grid">
+          <!-- Pregunta 1: Trazabilidad descendente (Recall / Afectados por lote) -->
+          <section class="sis-card trz-consulta-card">
+            <div class="trz-consulta-head">
+              <span class="trz-pregunta-pill">Trazabilidad descendente · Alerta / Recall</span>
+              <h2>¿Qué clientes se vieron afectados por un lote específico?</h2>
+              <p class="sis-muted sis-texto-chico">
+                Elige un lote o escribe su número / folio de entrega para identificar en segundos a todos los clientes y mascotas que lo recibieron.
+              </p>
+            </div>
+
+            <form method="get" class="sis-form trz-consulta-form">
+              <input type="hidden" name="vista" value="consultas" />
+              {clienteConsultaId > 0 && <input type="hidden" name="cliente_id" value={clienteConsultaId} />}
+              {clienteConsultaQ && <input type="hidden" name="cliente_q" value={clienteConsultaQ} />}
+
+              <div class="sis-form-grid">
+                <label>
+                  Seleccionar lote
+                  <select name="lote_id">
+                    <option value="">— Elegir de la lista —</option>
+                    {todosLotes.map((l) => (
+                      <option value={l.id} selected={l.id === loteConsultaId}>
+                        {l.numero_lote} · {l.producto_nombre} ({ETIQUETA_ESTADO_LOTE[l.estado]} · {l.clientes_afectados} cliente(s))
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  O buscar por N° de lote / folio
+                  <input
+                    type="search"
+                    name="lote_q"
+                    value={loteConsultaQ}
+                    placeholder="Ej. L2408, V7781, LOT-0001..."
+                  />
+                </label>
+              </div>
+              <div class="sis-inline">
+                <button type="submit" class="vet-btn-primary">Rastrear clientes afectados</button>
+                {(loteConsultaId > 0 || loteConsultaQ) && (
+                  <a href="/sistema/trazabilidad?vista=consultas" class="sis-btn-sec sis-btn-link">Limpiar</a>
+                )}
+              </div>
+            </form>
+
+            {(loteConsultaId > 0 || loteConsultaQ) && (
+              <div class="trz-resultado-box">
+                {resultadoQ1.lotes.length === 0 ? (
+                  <p class="sis-alerta sis-alerta-error">No se encontró ningún lote que coincida con esa búsqueda.</p>
+                ) : (
+                  <>
+                    <div class="trz-resumen-alerta">
+                      <strong>
+                        {clientesUnicosQ1} {clientesUnicosQ1 === 1 ? 'cliente afectado' : 'clientes afectados'}
+                      </strong>
+                      <span>
+                        {unidadesDispensadasQ1} unidad(es) vigentes dispensadas · {resultadoQ1.dispensaciones.length} registro(s) históricos en {resultadoQ1.lotes.length} lote(s)
+                      </span>
+                    </div>
+
+                    {resultadoQ1.lotes.map((l) => (
+                      <div class="trz-lote-origen-mini">
+                        <div>
+                          <div class="trz-badges-linea">
+                            <span class="trab-codigo">{l.codigo_seguimiento}</span>
+                            <strong>Lote {l.numero_lote}</strong>
+                            <span class:list={['sis-badge sis-badge-sin-margen', badgeClaseEstadoLote(l.estado)]}>
+                              {ETIQUETA_ESTADO_LOTE[l.estado]}
+                            </span>
+                          </div>
+                          <p class="sis-texto-chico" style="margin: 0.25rem 0 0;">
+                            <strong>{l.producto_nombre}</strong> ({l.producto_codigo}) · Proveedor: <strong>{l.proveedor_nombre}</strong> ·
+                            Entrega: <code>{l.folio_entrega}</code> ({l.fecha_recepcion}) · Recibió: {l.empleado_receptor_nombre}
+                          </p>
+                        </div>
+                        {l.estado === 'activo' && (
+                          <button
+                            type="button"
+                            class="sis-btn-sec emp-btn-chico sis-btn-aviso btn-estado-lote"
+                            data-id={l.id}
+                            data-codigo={l.codigo_seguimiento}
+                            data-lote={l.numero_lote}
+                            data-estado-sugerido="cuarentena"
+                          >
+                            Poner en cuarentena
+                          </button>
+                        )}
+                      </div>
+                    ))}
+
+                    <div class="sis-tabla-wrap">
+                      <table class="sis-tabla">
+                        <thead>
+                          <tr>
+                            <th scope="col">Cliente</th>
+                            <th scope="col">Mascota / Servicio</th>
+                            <th scope="col">Cant.</th>
+                            <th scope="col">Responsable</th>
+                            <th scope="col">Fecha y estado</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {resultadoQ1.dispensaciones.map((d) => (
+                            <tr class:list={{ 'sis-inactivo': d.estado === 'anulado' }}>
+                              <td>
+                                <strong>{d.cliente_nombre}</strong>
+                                <div class="sis-muted sis-texto-chico">{d.cliente_correo}</div>
+                                <a
+                                  href={`/sistema/trazabilidad?vista=consultas&cliente_id=${d.cliente_id}`}
+                                  class="sis-texto-chico"
+                                >
+                                  Ver todo su origen →
+                                </a>
+                              </td>
+                              <td>
+                                {d.mascota ?? '—'}
+                                <div class="sis-muted sis-texto-chico">{d.servicio_nombre ?? d.motivo}</div>
+                              </td>
+                              <td><strong>{d.cantidad}</strong> {d.producto_unidad}</td>
+                              <td>
+                                {d.empleado_nombre}
+                                <div class="sis-muted sis-texto-chico">{d.empleado_codigo}</div>
+                              </td>
+                              <td>
+                                <span class="trab-codigo">{d.folio}</span>
+                                <span class:list={['sis-badge', badgeClaseEstadoMov(d.estado)]}>
+                                  {ETIQUETA_ESTADO_MOV[d.estado]}
+                                </span>
+                                <div class="sis-muted sis-texto-chico">{fechaHora(d.fecha)}</div>
+                                {d.motivo_anulacion && (
+                                  <div class="sis-texto-chico trz-txt-alerta">Anulado: {d.motivo_anulacion}</div>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                          {resultadoQ1.dispensaciones.length === 0 && (
+                            <tr>
+                              <td colspan="5" class="sis-muted">
+                                Ningún cliente ha recibido unidades de este lote todavía.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </section>
+
+          <!-- Pregunta 2: Trazabilidad ascendente (Proveedor y entrega por cliente) -->
+          <section class="sis-card trz-consulta-card">
+            <div class="trz-consulta-head">
+              <span class="trz-pregunta-pill">Trazabilidad ascendente · Origen exacto</span>
+              <h2>¿De qué proveedor y entrega salió lo usado con un cliente?</h2>
+              <p class="sis-muted sis-texto-chico">
+                Selecciona o busca un cliente para ver en segundos el proveedor, folio de entrega, lote y empleados involucrados en todo lo aplicado.
+              </p>
+            </div>
+
+            <form method="get" class="sis-form trz-consulta-form">
+              <input type="hidden" name="vista" value="consultas" />
+              {loteConsultaId > 0 && <input type="hidden" name="lote_id" value={loteConsultaId} />}
+              {loteConsultaQ && <input type="hidden" name="lote_q" value={loteConsultaQ} />}
+
+              <div class="sis-form-grid">
+                <label>
+                  Seleccionar cliente
+                  <select name="cliente_id">
+                    <option value="">— Elegir cliente —</option>
+                    {catalogos.clientes.map((c) => (
+                      <option value={c.id} selected={c.id === clienteConsultaId}>
+                        {c.nombre} ({c.correo}) — {c.rol}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  O buscar por nombre / correo
+                  <input
+                    type="search"
+                    name="cliente_q"
+                    value={clienteConsultaQ}
+                    placeholder="Nombre o correo del cliente..."
+                  />
+                </label>
+              </div>
+              <div class="sis-inline">
+                <button type="submit" class="vet-btn-primary">Rastrear proveedor y entrega</button>
+                {(clienteConsultaId > 0 || clienteConsultaQ) && (
+                  <a href="/sistema/trazabilidad?vista=consultas" class="sis-btn-sec sis-btn-link">Limpiar</a>
+                )}
+              </div>
+            </form>
+
+            {(clienteConsultaId > 0 || clienteConsultaQ) && (
+              <div class="trz-resultado-box">
+                {!resultadoQ2.cliente ? (
+                  <p class="sis-alerta sis-alerta-error">No se encontró ningún cliente con ese criterio.</p>
+                ) : (
+                  <>
+                    <div class="trz-resumen-alerta">
+                      <strong>{resultadoQ2.cliente.nombre}</strong>
+                      <span>
+                        {resultadoQ2.cliente.correo} · {registrosVigentesQ2.length} insumo(s) vigente(s) de {proveedoresUnicosQ2} proveedor(es)
+                      </span>
+                    </div>
+
+                    <div class="sis-tabla-wrap">
+                      <table class="sis-tabla">
+                        <thead>
+                          <tr>
+                            <th scope="col">Proveedor y entrega</th>
+                            <th scope="col">Producto y lote</th>
+                            <th scope="col">Aplicación / Uso</th>
+                            <th scope="col">Responsables</th>
+                            <th scope="col">Estado</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {resultadoQ2.registros.map((r) => (
+                            <tr class:list={{ 'sis-inactivo': r.estado === 'anulado' }}>
+                              <td>
+                                <strong>{r.proveedor_nombre}</strong>
+                                {r.proveedor_rfc && <div class="sis-muted sis-texto-chico">RFC: {r.proveedor_rfc}</div>}
+                                <div class="sis-texto-chico">Entrega: <code>{r.folio_entrega}</code></div>
+                                <div class="sis-muted sis-texto-chico">Llegada: {r.fecha_recepcion}</div>
+                              </td>
+                              <td>
+                                <strong>{r.producto_nombre}</strong>
+                                <div class="sis-texto-chico">
+                                  Lote: <a href={`/sistema/trazabilidad?vista=consultas&lote_id=${r.lote_id}`}>{r.numero_lote}</a>
+                                </div>
+                                <div class="sis-muted sis-texto-chico">
+                                  Caducidad: {r.fecha_caducidad ?? '—'}
+                                </div>
+                              </td>
+                              <td>
+                                <strong>{r.cantidad} {r.producto_unidad}</strong> · {r.mascota ?? '—'}
+                                <div class="sis-muted sis-texto-chico">{r.servicio_nombre ?? r.motivo}</div>
+                                <div class="sis-muted sis-texto-chico">{fechaHora(r.fecha)}</div>
+                              </td>
+                              <td>
+                                <div class="sis-texto-chico"><strong>Aplicó:</strong> {r.empleado_nombre}</div>
+                                <div class="sis-muted sis-texto-chico"><strong>Recibió lote:</strong> {r.empleado_receptor_nombre}</div>
+                              </td>
+                              <td>
+                                <span class="trab-codigo">{r.folio}</span>
+                                <span class:list={['sis-badge', badgeClaseEstadoMov(r.estado)]}>
+                                  {ETIQUETA_ESTADO_MOV[r.estado]}
+                                </span>
+                                {r.motivo_anulacion && (
+                                  <div class="sis-texto-chico trz-txt-alerta">Anulado: {r.motivo_anulacion}</div>
+                                )}
+                                {r.ultima_correccion_motivo && r.estado === 'corregido' && (
+                                  <div class="sis-muted sis-texto-chico">Corregido: {r.ultima_correccion_motivo}</div>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                          {resultadoQ2.registros.length === 0 && (
+                            <tr>
+                              <td colspan="5" class="sis-muted">
+                                Este cliente aún no tiene productos o insumos dispensados registrados.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- PANEL 2: LOTES Y ENTREGAS DE PROVEEDORES (CRUD)                 -->
+      <!-- =============================================================== -->
+      <div id="panel-lotes" role="tabpanel" aria-labelledby="tab-lotes" hidden={vistaActiva !== 'lotes'}>
+        <div class="sis-acciones">
+          <form method="get" class="sis-filtros" role="search">
+            <input type="hidden" name="vista" value="lotes" />
+            <label>
+              Buscar lote
+              <input type="search" name="q_lote" value={qLote} placeholder="Lote, folio, producto o proveedor..." />
+            </label>
+            <label>
+              Estado
+              <select name="estado_lote">
+                <option value="">Todos</option>
+                {ESTADOS_LOTE.map((est) => (
+                  <option value={est} selected={est === estadoLoteFiltro}>{ETIQUETA_ESTADO_LOTE[est]}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Proveedor
+              <select name="proveedor_id">
+                <option value="0">Todos</option>
+                {catalogos.proveedores.map((pr) => (
+                  <option value={pr.id} selected={pr.id === proveedorFiltro}>{pr.nombre}</option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" class="sis-btn-sec">Filtrar</button>
+            {(qLote || estadoLoteFiltro || proveedorFiltro > 0) && (
+              <a href="/sistema/trazabilidad?vista=lotes" class="sis-btn-sec sis-btn-link">Limpiar</a>
+            )}
+          </form>
+        </div>
+
+        <div class="sis-card">
+          <div class="sis-citas-encabezado">
+            <div>
+              <h2>Lotes y entregas recibidas de proveedores</h2>
+              <p class="sis-muted">
+                Mostrando {lotesFiltrados.length} lote(s). Ningún lote puede borrarse físicamente; puedes corregir datos o cambiar a cuarentena/anulado con motivo.
+              </p>
+            </div>
+          </div>
+
+          <div class="sis-tabla-wrap">
+            <table class="sis-tabla">
+              <thead>
+                <tr>
+                  <th scope="col">Seguimiento / Lote</th>
+                  <th scope="col">Producto</th>
+                  <th scope="col">Proveedor y entrega</th>
+                  <th scope="col">Saldo</th>
+                  <th scope="col">Caducidad</th>
+                  <th scope="col">Recibió</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lotesFiltrados.map((l) => (
+                  <tr class:list={{ 'sis-inactivo': l.estado === 'anulado' || l.estado === 'agotado' }}>
+                    <td>
+                      <span class="trab-codigo">{l.codigo_seguimiento}</span>
+                      <div><strong>Lote {l.numero_lote}</strong></div>
+                      <div class="sis-muted sis-texto-chico">{l.clientes_afectados} cliente(s)</div>
+                    </td>
+                    <td>
+                      <a href={`/sistema/inventario/${l.producto_id}`}>{l.producto_nombre}</a>
+                      <div class="sis-muted sis-texto-chico">{l.producto_codigo} · {l.categoria_nombre}</div>
+                    </td>
+                    <td>
+                      <a href={`/sistema/proveedores?id=${l.proveedor_id}`}>{l.proveedor_nombre}</a>
+                      <div class="sis-texto-chico">Entrega: <code>{l.folio_entrega}</code></div>
+                      <div class="sis-muted sis-texto-chico">Llegó: {l.fecha_recepcion}</div>
+                    </td>
+                    <td>
+                      <strong>{l.cantidad_disponible}</strong> / {l.cantidad_inicial} {l.producto_unidad}
+                    </td>
+                    <td>
+                      {l.fecha_caducidad ?? '—'}
+                      {l.caducado && <span class="sis-badge sis-badge-alerta">Caducado</span>}
+                      {!l.caducado && l.caduca_pronto && <span class="sis-badge sis-badge-aviso">Pronto</span>}
+                    </td>
+                    <td>
+                      {l.empleado_receptor_nombre}
+                      <div class="sis-muted sis-texto-chico">{l.empleado_receptor_codigo}</div>
+                    </td>
+                    <td>
+                      <span class:list={['sis-badge sis-badge-sin-margen', badgeClaseEstadoLote(l.estado)]}>
+                        {ETIQUETA_ESTADO_LOTE[l.estado]}
+                      </span>
+                      {l.motivo_estado && <div class="sis-muted sis-texto-chico">{l.motivo_estado}</div>}
+                    </td>
+                    <td>
+                      <div class="trz-acciones-celda">
+                        <a
+                          href={`/sistema/trazabilidad?vista=consultas&lote_id=${l.id}`}
+                          class="sis-btn-sec sis-btn-link emp-btn-chico"
+                        >
+                          Clientes
+                        </a>
+                        {l.estado === 'activo' && l.cantidad_disponible > 0 && (
+                          <button
+                            type="button"
+                            class="vet-btn-primary emp-btn-chico btn-dispensar-lote"
+                            data-lote-id={l.id}
+                          >
+                            Dispensar
+                          </button>
+                        )}
+                        {l.estado !== 'anulado' && (
+                          <>
+                            <button
+                              type="button"
+                              class="sis-btn-sec emp-btn-chico btn-editar-lote"
+                              data-id={l.id}
+                              data-codigo={l.codigo_seguimiento}
+                              data-proveedor-id={l.proveedor_id}
+                              data-numero-lote={l.numero_lote}
+                              data-folio-entrega={l.folio_entrega}
+                              data-fecha-recepcion={l.fecha_recepcion}
+                              data-fecha-caducidad={l.fecha_caducidad ?? ''}
+                              data-empleado-id={l.empleado_receptor_id}
+                              data-notas={l.notas ?? ''}
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              class="sis-btn-sec emp-btn-chico sis-btn-aviso btn-estado-lote"
+                              data-id={l.id}
+                              data-codigo={l.codigo_seguimiento}
+                              data-lote={l.numero_lote}
+                              data-estado-sugerido={l.estado === 'cuarentena' ? 'activo' : 'cuarentena'}
+                            >
+                              Estado / Anular
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {lotesFiltrados.length === 0 && (
+                  <tr>
+                    <td colspan="8" class="sis-muted">No se encontraron lotes con los filtros seleccionados.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- PANEL 3: DISPENSACIONES Y MOVIMIENTOS (CRUD SIN BORRADO)        -->
+      <!-- =============================================================== -->
+      <div id="panel-movimientos" role="tabpanel" aria-labelledby="tab-movimientos" hidden={vistaActiva !== 'movimientos'}>
+        <div class="sis-acciones">
+          <form method="get" class="sis-filtros" role="search">
+            <input type="hidden" name="vista" value="movimientos" />
+            <label>
+              Buscar movimiento
+              <input type="search" name="q_mov" value={qMov} placeholder="Folio, lote, cliente, mascota o empleado..." />
+            </label>
+            <label>
+              Tipo
+              <select name="tipo_mov">
+                <option value="">Todos</option>
+                {TIPOS_MOVIMIENTO_TRZ.map((t) => (
+                  <option value={t} selected={t === tipoMovFiltro}>{ETIQUETA_TIPO_MOV[t]}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Estado
+              <select name="estado_mov">
+                <option value="">Todos</option>
+                {ESTADOS_MOVIMIENTO_TRZ.map((est) => (
+                  <option value={est} selected={est === estadoMovFiltro}>{ETIQUETA_ESTADO_MOV[est]}</option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" class="sis-btn-sec">Filtrar</button>
+            {(qMov || tipoMovFiltro || estadoMovFiltro) && (
+              <a href="/sistema/trazabilidad?vista=movimientos" class="sis-btn-sec sis-btn-link">Limpiar</a>
+            )}
+          </form>
+        </div>
+
+        <div class="sis-card">
+          <div class="sis-citas-encabezado">
+            <div>
+              <h2>Historial completo de movimientos</h2>
+              <p class="sis-muted">
+                Todos los movimientos permanecen visibles permanentemente. Las anulaciones generan un reverso compensatorio y conservan su motivo.
+              </p>
+            </div>
+          </div>
+
+          <div class="sis-tabla-wrap">
+            <table class="sis-tabla">
+              <thead>
+                <tr>
+                  <th scope="col">Folio y fecha</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Producto, lote y entrega</th>
+                  <th scope="col">Cant.</th>
+                  <th scope="col">Cliente / Mascota</th>
+                  <th scope="col">Empleado responsable</th>
+                  <th scope="col">Estado y motivo</th>
+                  <th scope="col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {movimientosFiltrados.map((m) => (
+                  <tr class:list={{ 'sis-inactivo': m.estado === 'anulado' }}>
+                    <td>
+                      <span class="trab-codigo">{m.folio}</span>
+                      <div class="sis-muted sis-texto-chico">{fechaHora(m.fecha)}</div>
+                      {m.movimiento_referencia_folio && (
+                        <div class="sis-muted sis-texto-chico">Ref: {m.movimiento_referencia_folio}</div>
+                      )}
+                    </td>
+                    <td>
+                      <span class:list={['sis-badge sis-badge-sin-margen', badgeClaseTipoMov(m.tipo)]}>
+                        {ETIQUETA_TIPO_MOV[m.tipo]}
+                      </span>
+                    </td>
+                    <td>
+                      <strong>{m.producto_nombre}</strong>
+                      <div class="sis-texto-chico">
+                        Lote: <a href={`/sistema/trazabilidad?vista=consultas&lote_id=${m.lote_id}`}>{m.numero_lote}</a>
+                      </div>
+                      <div class="sis-muted sis-texto-chico">{m.proveedor_nombre} · {m.folio_entrega}</div>
+                    </td>
+                    <td>
+                      <strong>{m.tipo === 'entrada' || m.tipo === 'anulacion' ? '+' : '−'}{m.cantidad}</strong> {m.producto_unidad}
+                    </td>
+                    <td>
+                      {m.cliente_id ? (
+                        <>
+                          <a href={`/sistema/trazabilidad?vista=consultas&cliente_id=${m.cliente_id}`}>{m.cliente_nombre}</a>
+                          <div class="sis-muted sis-texto-chico">
+                            {m.mascota ?? '—'}{m.servicio_nombre ? ` · ${m.servicio_nombre}` : ''}
+                          </div>
+                        </>
+                      ) : (
+                        <span class="sis-muted">Movimiento interno</span>
+                      )}
+                    </td>
+                    <td>
+                      {m.empleado_nombre}
+                      <div class="sis-muted sis-texto-chico">{m.empleado_codigo} · {m.empleado_puesto}</div>
+                    </td>
+                    <td>
+                      <span class:list={['sis-badge sis-badge-sin-margen', badgeClaseEstadoMov(m.estado)]}>
+                        {ETIQUETA_ESTADO_MOV[m.estado]}
+                      </span>
+                      <div class="sis-texto-chico">{m.motivo}</div>
+                      {m.ultima_correccion_motivo && (
+                        <div class="sis-muted sis-texto-chico"><strong>Corrección:</strong> {m.ultima_correccion_motivo}</div>
+                      )}
+                      {m.motivo_anulacion && (
+                        <div class="sis-texto-chico trz-txt-alerta"><strong>Anulación:</strong> {m.motivo_anulacion}</div>
+                      )}
+                    </td>
+                    <td>
+                      {m.estado !== 'anulado' && m.tipo !== 'entrada' && m.tipo !== 'anulacion' ? (
+                        <div class="trz-acciones-celda">
+                          <button
+                            type="button"
+                            class="sis-btn-sec emp-btn-chico btn-editar-mov"
+                            data-id={m.id}
+                            data-folio={m.folio}
+                            data-tipo={m.tipo}
+                            data-cantidad={m.cantidad}
+                            data-cliente-id={m.cliente_id ?? ''}
+                            data-mascota={m.mascota ?? ''}
+                            data-servicio={m.servicio_nombre ?? ''}
+                            data-empleado-id={m.empleado_id}
+                            data-motivo={m.motivo}
+                            data-notas={m.notas ?? ''}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            class="sis-btn-sec emp-btn-chico sis-btn-peligro btn-anular-mov"
+                            data-id={m.id}
+                            data-folio={m.folio}
+                            data-resumen={`${m.producto_nombre} (Lote ${m.numero_lote}, ${m.cantidad} ${m.producto_unidad})`}
+                          >
+                            Anular
+                          </button>
+                        </div>
+                      ) : (
+                        <span class="sis-muted sis-texto-chico">Solo consulta</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {movimientosFiltrados.length === 0 && (
+                  <tr>
+                    <td colspan="8" class="sis-muted">No hay movimientos que coincidan con los filtros.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- PANEL 4: BITÁCORA INMUTABLE DE AUDITORÍA                        -->
+      <!-- =============================================================== -->
+      <div id="panel-bitacora" role="tabpanel" aria-labelledby="tab-bitacora" hidden={vistaActiva !== 'bitacora'}>
+        <div class="sis-card">
+          <div class="trz-politica-box">
+            <strong>Política de historial íntegro (inmutabilidad garantizada en BD):</strong>
+            Los triggers de PostgreSQL bloquean cualquier <code>DELETE</code> en lotes, movimientos y bitácora, así como
+            cualquier <code>UPDATE</code> sobre esta bitácora. Toda corrección, cambio de estado o anulación queda registrada con su motivo y valores antes/después.
+          </div>
+
+          <div class="sis-tabla-wrap">
+            <table class="sis-tabla">
+              <thead>
+                <tr>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Entidad / Acción</th>
+                  <th scope="col">Motivo documentado</th>
+                  <th scope="col">Responsable</th>
+                  <th scope="col">Cambios registrados</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bitacora.map((b) => (
+                  <tr>
+                    <td class="sis-texto-chico">{fechaHora(b.creado_en)}</td>
+                    <td>
+                      <span class="trab-codigo">{b.entidad.toUpperCase()} #{b.entidad_id}</span>
+                      <div>
+                        <span
+                          class:list={[
+                            'sis-badge sis-badge-sin-margen',
+                            b.accion === 'anulacion'
+                              ? 'sis-badge-alerta'
+                              : b.accion === 'correccion' || b.accion === 'cambio_estado'
+                                ? 'sis-badge-aviso'
+                                : 'sis-badge-ok',
+                          ]}
+                        >
+                          {ETIQUETA_ACCION_BITACORA[b.accion]}
+                        </span>
+                      </div>
+                    </td>
+                    <td><strong>{b.motivo}</strong></td>
+                    <td>
+                      {b.empleado_nombre ? (
+                        <div>
+                          {b.empleado_nombre}
+                          <div class="sis-muted sis-texto-chico">{b.empleado_codigo}</div>
+                        </div>
+                      ) : (
+                        <span class="sis-muted">—</span>
+                      )}
+                      {b.usuario_nombre && (
+                        <div class="sis-muted sis-texto-chico">Sesión: {b.usuario_nombre}</div>
+                      )}
+                    </td>
+                    <td class="sis-texto-chico">
+                      {b.datos_anteriores && (
+                        <div class="trz-diff-antes">
+                          <strong>Antes:</strong> {resumirJson(b.datos_anteriores)}
+                        </div>
+                      )}
+                      {b.datos_nuevos && (
+                        <div class="trz-diff-despues">
+                          <strong>Después:</strong> {resumirJson(b.datos_nuevos)}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {bitacora.length === 0 && (
+                  <tr>
+                    <td colspan="5" class="sis-muted">Aún no hay eventos registrados en la bitácora.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- MODALES CRUD DEL ADMINISTRADOR                                  -->
+      <!-- =============================================================== -->
+
+      <!-- 1. Modal: Nueva recepción de lote -->
+      <dialog id="modal-nuevo-lote" class="sis-modal sis-modal-ancho" data-abrir={abrirModal === 'nuevo_lote' ? 'true' : 'false'}>
+        <div class="sis-modal-contenido">
+          <div class="sis-modal-head">
+            <h2>Registrar recepción de lote / entrega de proveedor</h2>
+            <button type="button" class="sis-btn-sec btn-cerrar-modal" aria-label="Cerrar">✕</button>
+          </div>
+          {error && abrirModal === 'nuevo_lote' && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+          <form method="post" class="sis-form">
+            <input type="hidden" name="accion" value="crear_lote" />
+            <input type="hidden" name="vista" value="lotes" />
+
+            <div class="sis-form-grid">
+              <label>
+                Producto / Insumo
+                <select name="producto_id" id="nl-producto" required>
+                  <option value="">Selecciona un producto...</option>
+                  {catalogos.productos.map((p) => (
+                    <option
+                      value={p.id}
+                      data-proveedor-id={p.proveedor_id ?? ''}
+                      selected={valoresForm.producto_id === String(p.id)}
+                    >
+                      {p.codigo} — {p.nombre} ({p.unidad})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Proveedor de la entrega
+                <select name="proveedor_id" id="nl-proveedor" required>
+                  <option value="">Selecciona un proveedor...</option>
+                  {catalogos.proveedores.map((pr) => (
+                    <option value={pr.id} selected={valoresForm.proveedor_id === String(pr.id)}>
+                      {pr.nombre}{pr.rfc ? ` (${pr.rfc})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div class="sis-form-grid">
+              <label>
+                Número de lote del fabricante
+                <input name="numero_lote" required maxlength="50" value={valoresForm.numero_lote ?? ''} placeholder="Ej. L2604-A" />
+              </label>
+              <label>
+                Folio de entrega / factura / remisión
+                <input name="folio_entrega" required maxlength="60" value={valoresForm.folio_entrega ?? ''} placeholder="Ej. FAC-2026-0891" />
+              </label>
+            </div>
+
+            <div class="sis-form-grid">
+              <label>
+                Fecha de llegada a clínica
+                <input type="date" name="fecha_recepcion" required value={valoresForm.fecha_recepcion || hoy} />
+              </label>
+              <label>
+                Fecha de caducidad (opcional)
+                <input type="date" name="fecha_caducidad" value={valoresForm.fecha_caducidad ?? ''} />
+              </label>
+              <label>
+                Cantidad recibida
+                <input type="number" name="cantidad_inicial" min="1" step="1" required value={valoresForm.cantidad_inicial ?? ''} placeholder="Ej. 20" />
+              </label>
+            </div>
+
+            <label>
+              Empleado responsable que recibe
+              <select name="empleado_receptor_id" required>
+                <option value="">Selecciona al trabajador responsable...</option>
+                {catalogos.empleados.map((e) => (
+                  <option value={e.id} selected={valoresForm.empleado_receptor_id === String(e.id)}>
+                    {e.codigo} · {e.nombre} ({e.puesto})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Observaciones de recepción (opcional)
+              <textarea name="notas" rows="2" maxlength="300" placeholder="Temperatura de cadena de frío, estado de sellos, etc.">{valoresForm.notas ?? ''}</textarea>
+            </label>
+
+            <div class="sis-modal-botones">
+              <button type="submit" class="vet-btn-primary">Registrar recepción</button>
+              <button type="button" class="sis-btn-sec btn-cerrar-modal">Cancelar</button>
+            </div>
+          </form>
+        </div>
+      </dialog>
+
+      <!-- 2. Modal: Editar lote con motivo obligatorio -->
+      <dialog id="modal-editar-lote" class="sis-modal sis-modal-ancho" data-abrir={abrirModal === 'editar_lote' ? 'true' : 'false'}>
+        <div class="sis-modal-contenido">
+          <div class="sis-modal-head">
+            <h2 id="titulo-editar-lote">Corregir datos del lote</h2>
+            <button type="button" class="sis-btn-sec btn-cerrar-modal" aria-label="Cerrar">✕</button>
+          </div>
+          {error && abrirModal === 'editar_lote' && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+          <form method="post" class="sis-form">
+            <input type="hidden" name="accion" value="editar_lote" />
+            <input type="hidden" name="vista" value="lotes" />
+            <input type="hidden" name="id" id="el-id" value={valoresForm.id ?? ''} />
+
+            <div class="sis-form-grid">
+              <label>
+                Proveedor
+                <select name="proveedor_id" id="el-proveedor" required>
+                  {catalogos.proveedores.map((pr) => (
+                    <option value={pr.id} selected={valoresForm.proveedor_id === String(pr.id)}>{pr.nombre}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Número de lote
+                <input name="numero_lote" id="el-numero-lote" required maxlength="50" value={valoresForm.numero_lote ?? ''} />
+              </label>
+            </div>
+
+            <div class="sis-form-grid">
+              <label>
+                Folio de entrega / factura
+                <input name="folio_entrega" id="el-folio-entrega" required maxlength="60" value={valoresForm.folio_entrega ?? ''} />
+              </label>
+              <label>
+                Fecha de recepción
+                <input type="date" name="fecha_recepcion" id="el-fecha-recepcion" required value={valoresForm.fecha_recepcion ?? ''} />
+              </label>
+              <label>
+                Fecha de caducidad
+                <input type="date" name="fecha_caducidad" id="el-fecha-caducidad" value={valoresForm.fecha_caducidad ?? ''} />
+              </label>
+            </div>
+
+            <label>
+              Empleado responsable que recibió
+              <select name="empleado_receptor_id" id="el-empleado" required>
+                {catalogos.empleados.map((e) => (
+                  <option value={e.id} selected={valoresForm.empleado_receptor_id === String(e.id)}>
+                    {e.codigo} · {e.nombre} ({e.puesto})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Notas del lote
+              <textarea name="notas" id="el-notas" rows="2" maxlength="300">{valoresForm.notas ?? ''}</textarea>
+            </label>
+
+            <label>
+              Motivo de la corrección (obligatorio para bitácora)
+              <textarea
+                name="motivo_correccion"
+                required
+                minlength="5"
+                rows="2"
+                maxlength="250"
+                placeholder="Ej. Error de captura en el número de factura del proveedor..."
+              >{valoresForm.motivo_correccion ?? ''}</textarea>
+            </label>
+
+            <div class="sis-modal-botones">
+              <button type="submit" class="vet-btn-primary">Guardar corrección</button>
+              <button type="button" class="sis-btn-sec btn-cerrar-modal">Cancelar</button>
+            </div>
+          </form>
+        </div>
+      </dialog>
+
+      <!-- 3. Modal: Cambiar estado / Cuarentena / Anular lote -->
+      <dialog id="modal-estado-lote" class="sis-modal" data-abrir={abrirModal === 'estado_lote' ? 'true' : 'false'}>
+        <div class="sis-modal-contenido">
+          <div class="sis-modal-head">
+            <h2 id="titulo-estado-lote">Cambiar estado o anular lote</h2>
+            <button type="button" class="sis-btn-sec btn-cerrar-modal" aria-label="Cerrar">✕</button>
+          </div>
+          {error && abrirModal === 'estado_lote' && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+          <p class="sis-muted sis-texto-chico">
+            Un lote nunca se elimina de la base de datos. Ponlo en <strong>cuarentena</strong> ante alertas sanitarias o <strong>anúlalo</strong> si la recepción fue cancelada.
+          </p>
+          <form method="post" class="sis-form">
+            <input type="hidden" name="accion" value="estado_lote" />
+            <input type="hidden" name="vista" value={vistaActiva} />
+            <input type="hidden" name="id" id="esl-id" value={valoresForm.id ?? ''} />
+
+            <label>
+              Nuevo estado
+              <select name="nuevo_estado" id="esl-estado" required>
+                <option value="cuarentena" selected={valoresForm.nuevo_estado === 'cuarentena'}>En cuarentena (bloquea nuevas salidas)</option>
+                <option value="activo" selected={valoresForm.nuevo_estado === 'activo'}>Activo (habilitado para dispensación)</option>
+                <option value="anulado" selected={valoresForm.nuevo_estado === 'anulado'}>Anulado (cancela recepción y revierte saldo restante)</option>
+              </select>
+            </label>
+
+            <label>
+              Empleado responsable
+              <select name="empleado_id" required>
+                <option value="">Selecciona al empleado responsable...</option>
+                {catalogos.empleados.map((e) => (
+                  <option value={e.id} selected={valoresForm.empleado_id === String(e.id)}>
+                    {e.codigo} · {e.nombre} ({e.puesto})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Motivo obligatorio (mínimo 5 caracteres)
+              <textarea
+                name="motivo"
+                required
+                minlength="5"
+                rows="3"
+                maxlength="250"
+                placeholder="Ej. Alerta de retiro emitida por el laboratorio / devolución completa al proveedor..."
+              >{valoresForm.motivo ?? ''}</textarea>
+            </label>
+
+            <div class="sis-modal-botones">
+              <button type="submit" class="vet-btn-primary">Aplicar cambio</button>
+              <button type="button" class="sis-btn-sec btn-cerrar-modal">Cancelar</button>
+            </div>
+          </form>
+        </div>
+      </dialog>
+
+      <!-- 4. Modal: Registrar dispensación a cliente / merma / ajuste -->
+      <dialog id="modal-nuevo-mov" class="sis-modal sis-modal-ancho" data-abrir={abrirModal === 'nuevo_mov' ? 'true' : 'false'}>
+        <div class="sis-modal-contenido">
+          <div class="sis-modal-head">
+            <h2>Registrar dispensación a cliente o salida trazada</h2>
+            <button type="button" class="sis-btn-sec btn-cerrar-modal" aria-label="Cerrar">✕</button>
+          </div>
+          {error && abrirModal === 'nuevo_mov' && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+          <form method="post" class="sis-form" id="form-nuevo-mov">
+            <input type="hidden" name="accion" value="crear_movimiento" />
+            <input type="hidden" name="vista" value="movimientos" />
+
+            <div class="sis-form-grid">
+              <label>
+                Tipo de movimiento
+                <select name="tipo" id="nm-tipo" required>
+                  <option value="dispensacion" selected={valoresForm.tipo !== 'merma' && valoresForm.tipo !== 'ajuste'}>
+                    Dispensación / uso con cliente
+                  </option>
+                  <option value="merma" selected={valoresForm.tipo === 'merma'}>Merma (dañado / caducado / derrame)</option>
+                  <option value="ajuste" selected={valoresForm.tipo === 'ajuste'}>Ajuste de salida por conteo</option>
+                </select>
+              </label>
+
+              <label>
+                Lote de origen (ordenados por caducidad próxima — FEFO)
+                <select name="lote_id" id="nm-lote" required>
+                  <option value="">Selecciona un lote con existencias...</option>
+                  {lotesActivosDisponibles.map((l) => (
+                    <option value={l.id} selected={valoresForm.lote_id === String(l.id)}>
+                      {l.numero_lote} · {l.producto_nombre} ({l.cantidad_disponible} {l.producto_unidad} disp. · {l.proveedor_nombre})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div id="nm-bloque-cliente">
+              <div class="sis-form-grid">
+                <label>
+                  Cliente destinatario
+                  <select name="cliente_id" id="nm-cliente">
+                    <option value="">Selecciona al cliente...</option>
+                    {catalogos.clientes.map((c) => (
+                      <option value={c.id} selected={valoresForm.cliente_id === String(c.id)}>
+                        {c.nombre} ({c.correo}) — {c.rol}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Vincular a visita reciente (opcional)
+                  <select name="visita_id" id="nm-visita">
+                    <option value="">— Sin vincular o captura manual —</option>
+                    {catalogos.visitasRecientes.map((v) => (
+                      <option
+                        value={v.id}
+                        data-cliente-id={v.usuario_id}
+                        data-mascota={v.mascota}
+                        data-servicio={v.servicio}
+                        selected={valoresForm.visita_id === String(v.id)}
+                      >
+                        {v.fecha} · {v.cliente_nombre} — {v.mascota} ({v.servicio})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div class="sis-form-grid" style="margin-top: 1rem;">
+                <label>
+                  Mascota atendida
+                  <input name="mascota" id="nm-mascota" maxlength="60" value={valoresForm.mascota ?? ''} placeholder="Ej. Max, Luna..." />
+                </label>
+
+                <label>
+                  Servicio del catálogo (opcional)
+                  <select name="servicio_id" id="nm-servicio-id">
+                    <option value="">— Elegir servicio —</option>
+                    {catalogos.servicios.map((s) => (
+                      <option value={s.id} data-nombre={s.nombre} selected={valoresForm.servicio_id === String(s.id)}>
+                        {s.nombre} ({s.categoria})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Nombre del servicio / concepto
+                  <input
+                    name="servicio_nombre"
+                    id="nm-servicio-nombre"
+                    maxlength="100"
+                    value={valoresForm.servicio_nombre ?? ''}
+                    placeholder="Ej. Vacunación anual o Venta en farmacia"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div class="sis-form-grid">
+              <label>
+                Cantidad
+                <input type="number" name="cantidad" min="1" step="1" required value={valoresForm.cantidad || '1'} />
+              </label>
+
+              <label class="sis-span-2">
+                Empleado responsable que aplica / entrega
+                <select name="empleado_id" required>
+                  <option value="">Selecciona al empleado responsable...</option>
+                  {catalogos.empleados.map((e) => (
+                    <option value={e.id} selected={valoresForm.empleado_id === String(e.id)}>
+                      {e.codigo} · {e.nombre} ({e.puesto})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <label>
+              Motivo / Indicación clínica
+              <input
+                name="motivo"
+                required
+                minlength="3"
+                maxlength="160"
+                value={valoresForm.motivo ?? ''}
+                placeholder="Ej. Aplicación de refuerzo anual, tratamiento antibiótico 7 días, envase roto..."
+              />
+            </label>
+
+            <label>
+              Notas adicionales (opcional)
+              <textarea name="notas" rows="2" maxlength="300">{valoresForm.notas ?? ''}</textarea>
+            </label>
+
+            <div class="sis-modal-botones">
+              <button type="submit" class="vet-btn-primary">Registrar movimiento</button>
+              <button type="button" class="sis-btn-sec btn-cerrar-modal">Cancelar</button>
+            </div>
+          </form>
+        </div>
+      </dialog>
+
+      <!-- 5. Modal: Corregir movimiento (motivo obligatorio) -->
+      <dialog id="modal-editar-mov" class="sis-modal sis-modal-ancho" data-abrir={abrirModal === 'editar_mov' ? 'true' : 'false'}>
+        <div class="sis-modal-contenido">
+          <div class="sis-modal-head">
+            <h2 id="titulo-editar-mov">Corregir movimiento</h2>
+            <button type="button" class="sis-btn-sec btn-cerrar-modal" aria-label="Cerrar">✕</button>
+          </div>
+          {error && abrirModal === 'editar_mov' && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+          <form method="post" class="sis-form">
+            <input type="hidden" name="accion" value="editar_movimiento" />
+            <input type="hidden" name="vista" value="movimientos" />
+            <input type="hidden" name="id" id="em-id" value={valoresForm.id ?? ''} />
+
+            <div class="sis-form-grid">
+              <label>
+                Cantidad
+                <input type="number" name="cantidad" id="em-cantidad" min="1" step="1" required value={valoresForm.cantidad ?? ''} />
+              </label>
+              <label>
+                Empleado responsable
+                <select name="empleado_id" id="em-empleado" required>
+                  {catalogos.empleados.map((e) => (
+                    <option value={e.id} selected={valoresForm.empleado_id === String(e.id)}>
+                      {e.codigo} · {e.nombre} ({e.puesto})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div class="sis-form-grid" id="em-bloque-cliente">
+              <label>
+                Cliente
+                <select name="cliente_id" id="em-cliente">
+                  <option value="">— Sin cliente —</option>
+                  {catalogos.clientes.map((c) => (
+                    <option value={c.id} selected={valoresForm.cliente_id === String(c.id)}>
+                      {c.nombre} ({c.correo})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Mascota
+                <input name="mascota" id="em-mascota" maxlength="60" value={valoresForm.mascota ?? ''} />
+              </label>
+              <label>
+                Servicio
+                <input name="servicio_nombre" id="em-servicio" maxlength="100" value={valoresForm.servicio_nombre ?? ''} />
+              </label>
+            </div>
+
+            <label>
+              Motivo / Indicación
+              <input name="motivo" id="em-motivo" required minlength="3" maxlength="160" value={valoresForm.motivo ?? ''} />
+            </label>
+
+            <label>
+              Notas
+              <textarea name="notas" id="em-notas" rows="2" maxlength="300">{valoresForm.notas ?? ''}</textarea>
+            </label>
+
+            <label>
+              Motivo de la corrección (obligatorio para bitácora)
+              <textarea
+                name="motivo_correccion"
+                required
+                minlength="5"
+                rows="2"
+                maxlength="250"
+                placeholder="Ej. Se capturó 2 dosis en lugar de 1 dosis efectivamente aplicada..."
+              >{valoresForm.motivo_correccion ?? ''}</textarea>
+            </label>
+
+            <div class="sis-modal-botones">
+              <button type="submit" class="vet-btn-primary">Guardar corrección</button>
+              <button type="button" class="sis-btn-sec btn-cerrar-modal">Cancelar</button>
+            </div>
+          </form>
+        </div>
+      </dialog>
+
+      <!-- 6. Modal: Anular movimiento sin borrar historial -->
+      <dialog id="modal-anular-mov" class="sis-modal" data-abrir={abrirModal === 'anular_mov' ? 'true' : 'false'}>
+        <div class="sis-modal-contenido">
+          <div class="sis-modal-head">
+            <h2 id="titulo-anular-mov">Anular movimiento (sin perder historial)</h2>
+            <button type="button" class="sis-btn-sec btn-cerrar-modal" aria-label="Cerrar">✕</button>
+          </div>
+          {error && abrirModal === 'anular_mov' && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+          <p class="sis-muted sis-texto-chico" id="resumen-anular-mov">
+            El registro original se conservará marcado como <strong>Anulado</strong>, se generará un movimiento de reverso y el saldo regresará automáticamente al lote.
+          </p>
+          <form method="post" class="sis-form">
+            <input type="hidden" name="accion" value="anular_movimiento" />
+            <input type="hidden" name="vista" value="movimientos" />
+            <input type="hidden" name="id" id="am-id" value={valoresForm.id ?? ''} />
+
+            <label>
+              Empleado responsable de la anulación
+              <select name="empleado_id" required>
+                <option value="">Selecciona al empleado responsable...</option>
+                {catalogos.empleados.map((e) => (
+                  <option value={e.id} selected={valoresForm.empleado_id === String(e.id)}>
+                    {e.codigo} · {e.nombre} ({e.puesto})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Motivo de la anulación (obligatorio, mínimo 5 caracteres)
+              <textarea
+                name="motivo_anulacion"
+                required
+                minlength="5"
+                rows="3"
+                maxlength="250"
+                placeholder="Ej. Registro duplicado por error / cliente canceló aplicación antes de abrir el frasco..."
+              >{valoresForm.motivo_anulacion ?? ''}</textarea>
+            </label>
+
+            <div class="sis-modal-botones">
+              <button type="submit" class="vet-btn-primary">Confirmar anulación y reverso</button>
+              <button type="button" class="sis-btn-sec btn-cerrar-modal">Cancelar</button>
+            </div>
+          </form>
+        </div>
+      </dialog>
+    </>
+  )}
+</SistemaLayout>
+
+<script>
+  // Cambio instantáneo entre sub-pestañas
+  const tabs = document.querySelectorAll<HTMLButtonElement>('.sellos-subtab[data-panel]');
+  const panels = new Map<string, HTMLElement>();
+  ['consultas', 'lotes', 'movimientos', 'bitacora'].forEach((id) => {
+    const el = document.getElementById(`panel-${id}`);
+    if (el) panels.set(id, el);
+  });
+
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.panel;
+      if (!target) return;
+      tabs.forEach((t) => {
+        const activo = t === tab;
+        t.classList.toggle('activo', activo);
+        t.setAttribute('aria-selected', activo ? 'true' : 'false');
+      });
+      panels.forEach((panel, key) => {
+        panel.hidden = key !== target;
+      });
+      const url = new URL(window.location.href);
+      url.searchParams.set('vista', target);
+      window.history.replaceState({}, '', url.toString());
+    });
+  });
+
+  // Ayuda para abrir/cerrar modales
+  const abrirDialog = (id: string) => {
+    const dlg = document.getElementById(id) as HTMLDialogElement | null;
+    dlg?.showModal();
+  };
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-cerrar-modal').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      (btn.closest('dialog') as HTMLDialogElement | null)?.close();
+    });
+  });
+
+  document.querySelectorAll<HTMLDialogElement>('dialog.sis-modal').forEach((dlg) => {
+    dlg.addEventListener('click', (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+    if (dlg.dataset.abrir === 'true') dlg.showModal();
+  });
+
+  const setVal = (id: string, val: string) => {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+    if (el) el.value = val;
+  };
+
+  // Botones de apertura principales
+  document.getElementById('btn-nuevo-lote')?.addEventListener('click', () => abrirDialog('modal-nuevo-lote'));
+  document.getElementById('btn-nuevo-mov')?.addEventListener('click', () => abrirDialog('modal-nuevo-mov'));
+
+  // Auto-seleccionar proveedor predeterminado al elegir producto en recepción de lote
+  const nlProducto = document.getElementById('nl-producto') as HTMLSelectElement | null;
+  const nlProveedor = document.getElementById('nl-proveedor') as HTMLSelectElement | null;
+  nlProducto?.addEventListener('change', () => {
+    const opt = nlProducto.selectedOptions[0];
+    const provId = opt?.dataset.proveedorId;
+    if (provId && nlProveedor && !nlProveedor.value) {
+      nlProveedor.value = provId;
+    }
+  });
+
+  // Mostrar/ocultar sección de cliente según tipo de movimiento
+  const nmTipo = document.getElementById('nm-tipo') as HTMLSelectElement | null;
+  const nmBloqueCliente = document.getElementById('nm-bloque-cliente');
+  const nmCliente = document.getElementById('nm-cliente') as HTMLSelectElement | null;
+  const actualizarBloqueCliente = () => {
+    const esDisp = !nmTipo || nmTipo.value === 'dispensacion';
+    if (nmBloqueCliente) nmBloqueCliente.hidden = !esDisp;
+    if (nmCliente) nmCliente.required = esDisp;
+  };
+  nmTipo?.addEventListener('change', actualizarBloqueCliente);
+  actualizarBloqueCliente();
+
+  // Auto-llenar cliente, mascota y servicio al elegir visita reciente
+  const nmVisita = document.getElementById('nm-visita') as HTMLSelectElement | null;
+  nmVisita?.addEventListener('change', () => {
+    const opt = nmVisita.selectedOptions[0];
+    if (!opt || !opt.value) return;
+    if (opt.dataset.clienteId) setVal('nm-cliente', opt.dataset.clienteId);
+    if (opt.dataset.mascota) setVal('nm-mascota', opt.dataset.mascota);
+    if (opt.dataset.servicio) setVal('nm-servicio-nombre', opt.dataset.servicio);
+  });
+
+  // Auto-llenar nombre de servicio al elegir del catálogo
+  const nmServicioId = document.getElementById('nm-servicio-id') as HTMLSelectElement | null;
+  nmServicioId?.addEventListener('change', () => {
+    const opt = nmServicioId.selectedOptions[0];
+    if (opt?.dataset.nombre) setVal('nm-servicio-nombre', opt.dataset.nombre);
+  });
+
+  // Dispensar directamente desde la tabla de lotes
+  document.querySelectorAll<HTMLButtonElement>('.btn-dispensar-lote').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setVal('nm-tipo', 'dispensacion');
+      actualizarBloqueCliente();
+      setVal('nm-lote', btn.dataset.loteId ?? '');
+      abrirDialog('modal-nuevo-mov');
+    });
+  });
+
+  // Editar lote
+  document.querySelectorAll<HTMLButtonElement>('.btn-editar-lote').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const titulo = document.getElementById('titulo-editar-lote');
+      if (titulo) titulo.textContent = `Corregir lote ${btn.dataset.codigo ?? ''} (${btn.dataset.numeroLote ?? ''})`;
+      setVal('el-id', btn.dataset.id ?? '');
+      setVal('el-proveedor', btn.dataset.proveedorId ?? '');
+      setVal('el-numero-lote', btn.dataset.numeroLote ?? '');
+      setVal('el-folio-entrega', btn.dataset.folioEntrega ?? '');
+      setVal('el-fecha-recepcion', btn.dataset.fechaRecepcion ?? '');
+      setVal('el-fecha-caducidad', btn.dataset.fechaCaducidad ?? '');
+      setVal('el-empleado', btn.dataset.empleadoId ?? '');
+      setVal('el-notas', btn.dataset.notas ?? '');
+      abrirDialog('modal-editar-lote');
+    });
+  });
+
+  // Cambiar estado / cuarentena / anular lote
+  document.querySelectorAll<HTMLButtonElement>('.btn-estado-lote').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const titulo = document.getElementById('titulo-estado-lote');
+      if (titulo) titulo.textContent = `Estado del lote ${btn.dataset.codigo ?? ''} (${btn.dataset.lote ?? ''})`;
+      setVal('esl-id', btn.dataset.id ?? '');
+      setVal('esl-estado', btn.dataset.estadoSugerido ?? 'cuarentena');
+      abrirDialog('modal-estado-lote');
+    });
+  });
+
+  // Editar movimiento
+  document.querySelectorAll<HTMLButtonElement>('.btn-editar-mov').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const titulo = document.getElementById('titulo-editar-mov');
+      if (titulo) titulo.textContent = `Corregir movimiento ${btn.dataset.folio ?? ''}`;
+      setVal('em-id', btn.dataset.id ?? '');
+      setVal('em-cantidad', btn.dataset.cantidad ?? '1');
+      setVal('em-empleado', btn.dataset.empleadoId ?? '');
+      setVal('em-cliente', btn.dataset.clienteId ?? '');
+      setVal('em-mascota', btn.dataset.mascota ?? '');
+      setVal('em-servicio', btn.dataset.servicio ?? '');
+      setVal('em-motivo', btn.dataset.motivo ?? '');
+      setVal('em-notas', btn.dataset.notas ?? '');
+      const bloqueCliente = document.getElementById('em-bloque-cliente');
+      const esDisp = btn.dataset.tipo === 'dispensacion';
+      if (bloqueCliente) bloqueCliente.hidden = !esDisp;
+      abrirDialog('modal-editar-mov');
+    });
+  });
+
+  // Anular movimiento
+  document.querySelectorAll<HTMLButtonElement>('.btn-anular-mov').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const titulo = document.getElementById('titulo-anular-mov');
+      const resumen = document.getElementById('resumen-anular-mov');
+      if (titulo) titulo.textContent = `Anular movimiento ${btn.dataset.folio ?? ''}`;
+      if (resumen) {
+        resumen.textContent = `Se anulará ${btn.dataset.folio ?? ''} (${btn.dataset.resumen ?? ''}) conservando el historial original y devolviendo el saldo al lote.`;
+      }
+      setVal('am-id', btn.dataset.id ?? '');
+      abrirDialog('modal-anular-mov');
+    });
+  });
+</script>

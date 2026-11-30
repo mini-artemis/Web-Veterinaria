@@ -262,6 +262,15 @@ inventario cada producto enlaza a la ficha de su proveedor.
 | Registrar, editar y dar de baja trabajadores (`empleados.administrar`) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Consultar el catálogo de servicios (`servicios.ver`) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | Crear, editar y desactivar servicios (`servicios.administrar`) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Gestionar y rastrear trazabilidad completa de lotes e insumos (`trazabilidad.administrar`) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Consultar respaldo de trazabilidad de sus propios servicios (`trazabilidad.cliente`) | ❌ | ❌ | ❌ | ❌ | ✅ |
+
+### Trazabilidad de Lotes e Insumos (`migrations/0011_trazabilidad_lotes.sql`)
+
+- **`lotes_insumo`**: recepciones y entregas de proveedores (`codigo_seguimiento`, `producto_id`, `proveedor_id`, `numero_lote`, `folio_entrega`, `fecha_recepcion`, `fecha_caducidad`, `cantidad_inicial`, `cantidad_disponible`, `empleado_receptor_id`, `estado`: `activo | cuarentena | agotado | anulado`, `motivo_estado`).
+- **`trazabilidad_movimientos`**: ciclo completo de movimientos (`folio`, `lote_id`, `producto_id`, `tipo`: `entrada | dispensacion | merma | ajuste | anulacion`, `cantidad`, `cliente_id`, `visita_id`, `cita_id`, `servicio_id`, `mascota`, `servicio_nombre`, `empleado_id`, `motivo`, `estado`: `vigente | corregido | anulado`, `movimiento_referencia_id`, `motivo_anulacion`, `ultima_correccion_motivo`). Indexado por `(lote_id, cliente_id)` y `(cliente_id, fecha)` para responder en milisegundos clientes afectados por lote y proveedor/entrega de origen por cliente.
+- **`trazabilidad_bitacora`**: bitácora inmutable de auditoría (`entidad`, `entidad_id`, `accion`, `motivo`, `usuario_id`, `empleado_id`, `datos_anteriores` JSONB, `datos_nuevos` JSONB).
+- **Inmutabilidad en base de datos**: triggers `BEFORE DELETE` en las tres tablas (y `BEFORE UPDATE` en `trazabilidad_bitacora`) bloquean físicamente cualquier borrado para garantizar que nunca se pierda historial.
 
 ### Servicios (`migrations/0010_tabla_servicios.sql`)
 
