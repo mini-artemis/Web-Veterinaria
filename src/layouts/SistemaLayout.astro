@@ -20,7 +20,12 @@ const pestanas = esUsuario
     ]
   : [
       { href: '/sistema', icono: '👤', texto: 'Mi perfil', visible: true },
-      { href: '/sistema/servicios', icono: '🩺', texto: 'Servicios', visible: puede(usuario, 'servicios.ver') },
+      {
+        href: '/sistema/servicios',
+        icono: '🩺',
+        texto: 'Servicios',
+        visible: puede(usuario, 'servicios.ver') || puede(usuario, 'inventario.ver') || usuario.rol === 'Administrador',
+      },
       { href: '/sistema/empleados', icono: '👥', texto: 'Empleados', visible: puede(usuario, 'empleados.ver') },
       { href: '/sistema/tarjetones', icono: '🐾', texto: 'Visitas y sellos', visible: puede(usuario, 'visitas.gestionar') },
       { href: '/sistema/inventario', icono: '📦', texto: 'Inventario', visible: puede(usuario, 'inventario.ver') },
