@@ -3,8 +3,9 @@ import { Image } from 'astro:assets';
 import SistemaLayout from '../../layouts/SistemaLayout.astro';
 import mascotasImg from '../../assets/mascotas.jpeg';
 import { getAuth, puede } from '../../lib/auth';
-import { consulta } from '../../lib/db';
+import { consulta, fila } from '../../lib/db';
 import { texto } from '../../lib/forms';
+import { contarRecompensasDisponibles, SELLOS_POR_TARJETON } from '../../lib/visitas';
 
 export const prerender = false;
 
@@ -51,6 +52,23 @@ const avisos = puede(usuario, 'inventario.ver')
         ORDER BY nombre`,
     )
   : [];
+
+// Resumen del tarjetón de huellitas para clientes
+const resumenClienteInicio = esUsuario
+  ? await fila<{ total_visitas: number; total_canjes: number }>(
+      `SELECT (SELECT count(*)::int FROM visitas WHERE usuario_id = $1) AS total_visitas,
+              (SELECT count(*)::int FROM recompensas_canjeadas WHERE usuario_id = $1) AS total_canjes`,
+      [usuario.id],
+    )
+  : null;
+
+const totalVisitasCliente = resumenClienteInicio?.total_visitas ?? 0;
+const sellosCliente = totalVisitasCliente === 0 ? 0 : ((totalVisitasCliente - 1) % SELLOS_POR_TARJETON) + 1;
+const tarjetonCliente = totalVisitasCliente === 0 ? 1 : Math.ceil(totalVisitasCliente / SELLOS_POR_TARJETON);
+const premiosListosCliente = contarRecompensasDisponibles(
+  totalVisitasCliente,
+  resumenClienteInicio?.total_canjes ?? 0,
+);
 ---
 
 <SistemaLayout title={esUsuario ? 'Inicio' : 'Mi perfil'}>
@@ -58,7 +76,10 @@ const avisos = puede(usuario, 'inventario.ver')
     esUsuario ? (
       <div class="sis-card sis-bienvenida">
         <h2>¡Bienvenido(a), {usuario.nombre}!</h2>
-        <p class="sis-muted">Has iniciado sesión en Puppy and Kitty. Aquí puedes agendar tus citas y descargar tu comprobante en PDF.</p>
+        <p class="sis-muted">
+          Has iniciado sesión en Puppy and Kitty. Aquí puedes agendar tus citas, revisar tu historial de visitas y juntar
+          huellitas para ganar descuentos, croquetas y baños gratis.
+        </p>
         <Image
           src={mascotasImg}
           alt="Mascotas en Puppy and Kitty"
@@ -67,8 +88,19 @@ const avisos = puede(usuario, 'inventario.ver')
           sizes="14rem"
           format="webp"
         />
-        <div>
+        <div class="tarj-mini-resumen">
+          <span>
+            🐾 <strong>{sellosCliente} / {SELLOS_POR_TARJETON}</strong> huellitas en tu Tarjetón #{tarjetonCliente}
+          </span>
+          {premiosListosCliente > 0 && (
+            <span class="sis-badge sis-badge-aviso">
+              ¡Tienes {premiosListosCliente} {premiosListosCliente === 1 ? 'premio listo' : 'premios listos'} para canjear!
+            </span>
+          )}
+        </div>
+        <div class="sis-bienvenida-acciones">
           <a href="/sistema/citas" class="vet-btn-primary sis-btn-link">Agendar o ver mis citas</a>
+          <a href="/sistema/visitas" class="sis-btn-sec sis-btn-link">Ver mi tarjetón e historial</a>
         </div>
       </div>
     ) : (

@@ -1,0 +1,129 @@
+---
+import { Image } from 'astro:assets';
+import SistemaLayout from '../../../layouts/SistemaLayout.astro';
+import { puede } from '../../../lib/auth';
+import { formatearFechaCita } from '../../../lib/citas';
+import { fila } from '../../../lib/db';
+import {
+  calcularAntiguedad,
+  fotoEmpleado,
+  inicialesEmpleado,
+  type Empleado,
+} from '../../../lib/empleados';
+import { pesos } from '../../../lib/forms';
+
+export const prerender = false;
+
+const usuario = Astro.locals.usuario!;
+if (!puede(usuario, 'empleados.ver')) {
+  return new Response('No tienes permiso para ver fichas de empleados.', { status: 403 });
+}
+const puedeAdministrar = puede(usuario, 'empleados.administrar');
+
+const id = Number(Astro.params.id);
+if (!Number.isInteger(id) || id <= 0) {
+  return new Response('Trabajador no encontrado.', { status: 404 });
+}
+
+const emp = await fila<Empleado>('SELECT * FROM empleados WHERE id = $1', [id]);
+if (!emp) {
+  return new Response('Trabajador no encontrado.', { status: 404 });
+}
+
+const foto = fotoEmpleado(emp.foto_clave);
+---
+
+<SistemaLayout title={emp.nombre}>
+  <p>
+    <a href="/sistema/empleados">← Todos los empleados</a>
+    {puede(usuario, 'visitas.gestionar') && (
+      <> · <a href="/sistema/tarjetones">Visitas y sellos</a></>
+    )}
+  </p>
+
+  <!-- Encabezado de la ficha con foto y puesto -->
+  <div class="sis-card trab-ficha-head">
+    {foto ? (
+      <Image src={foto} alt={`Foto de ${emp.nombre}`} width={104} height={104} class="trab-ficha-foto" />
+    ) : (
+      <span class="trab-ficha-iniciales" aria-hidden="true">{inicialesEmpleado(emp.nombre)}</span>
+    )}
+
+    <div class="trab-ficha-resumen">
+      <div class="trab-badges">
+        <span class="trab-codigo">{emp.codigo}</span>
+        <span class="sis-badge sis-badge-ok">{emp.area}</span>
+        <span class:list={['sis-badge', emp.activo ? 'sis-badge-completada' : 'sis-badge-alerta']}>
+          {emp.activo ? 'Activo' : 'Dado de baja'}
+        </span>
+      </div>
+      <h2>{emp.nombre}</h2>
+      <p class="trab-ficha-puesto">{emp.puesto}</p>
+      {emp.notas && <p class="sis-muted" style="margin: 0.5rem 0 0;">{emp.notas}</p>}
+    </div>
+  </div>
+
+  <div class="sis-grid">
+    <!-- Información laboral -->
+    <div class="sis-card">
+      <h2>Información laboral</h2>
+      <div class="sis-tabla-wrap">
+        <table class="sis-tabla sis-tabla-ficha">
+          <tbody>
+            <tr><th scope="row">Código</th><td><strong>{emp.codigo}</strong></td></tr>
+            <tr><th scope="row">Puesto</th><td>{emp.puesto}</td></tr>
+            <tr><th scope="row">Área</th><td>{emp.area}</td></tr>
+            <tr><th scope="row">Turno</th><td>{emp.turno}</td></tr>
+            <tr><th scope="row">Horario</th><td>{emp.horario ?? '—'}</td></tr>
+            <tr>
+              <th scope="row">Fecha de ingreso</th>
+              <td>{emp.fecha_ingreso ? `${emp.fecha_ingreso} (${formatearFechaCita(emp.fecha_ingreso)})` : '—'}</td>
+            </tr>
+            <tr><th scope="row">Antigüedad</th><td>{calcularAntiguedad(emp.fecha_ingreso)}</td></tr>
+            <tr><th scope="row">Cédula profesional</th><td>{emp.cedula_profesional ?? 'No aplica'}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Contacto y ubicación -->
+    <div class="sis-card">
+      <h2>Contacto y emergencia</h2>
+      <div class="sis-tabla-wrap">
+        <table class="sis-tabla sis-tabla-ficha">
+          <tbody>
+            <tr>
+              <th scope="row">Correo institucional</th>
+              <td>{emp.correo ? <a href={`mailto:${emp.correo}`}>{emp.correo}</a> : '—'}</td>
+            </tr>
+            <tr>
+              <th scope="row">Teléfono</th>
+              <td>{emp.telefono ? <a href={`tel:${emp.telefono.replace(/[^+\d]/g, '')}`}>{emp.telefono}</a> : '—'}</td>
+            </tr>
+            <tr><th scope="row">Domicilio</th><td>{emp.direccion ?? '—'}</td></tr>
+            <tr><th scope="row">Contacto de emergencia</th><td>{emp.contacto_emergencia ?? '—'}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Datos administrativos y nómina (solo visibles para administración) -->
+  {puedeAdministrar && (
+    <div class="sis-card">
+      <h2>Datos administrativos y nómina</h2>
+      <div class="sis-tabla-wrap">
+        <table class="sis-tabla sis-tabla-ficha">
+          <tbody>
+            <tr>
+              <th scope="row">Sueldo mensual</th>
+              <td>{emp.salario !== null ? <strong>{pesos(emp.salario)}</strong> : '—'}</td>
+            </tr>
+            <tr><th scope="row">RFC</th><td>{emp.rfc ?? '—'}</td></tr>
+            <tr><th scope="row">NSS (IMSS)</th><td>{emp.nss ?? '—'}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )}
+</SistemaLayout>

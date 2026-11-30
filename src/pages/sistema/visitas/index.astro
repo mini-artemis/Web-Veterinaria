@@ -1,0 +1,160 @@
+---
+import TarjetonHuellitas from '../../../components/TarjetonHuellitas.astro';
+import SistemaLayout from '../../../layouts/SistemaLayout.astro';
+import { formatearFechaCita } from '../../../lib/citas';
+import { consulta } from '../../../lib/db';
+import { fechaHora } from '../../../lib/forms';
+import {
+  construirResumenTarjeton,
+  SELLOS_POR_TARJETON,
+  type RecompensaCanjeada,
+  type VisitaDetallada,
+} from '../../../lib/visitas';
+
+export const prerender = false;
+
+const usuario = Astro.locals.usuario!;
+
+const [visitas, canjes] = await Promise.all([
+  consulta<VisitaDetallada>(
+    `SELECT v.id, v.usuario_id, u.nombre AS cliente_nombre, u.correo AS cliente_correo,
+            v.empleado_id, e.nombre AS empleado_nombre, v.cita_id,
+            v.mascota, v.especie, v.servicio, v.notas, v.fecha, v.creado_en
+       FROM visitas v
+       JOIN usuarios u ON u.id = v.usuario_id
+       JOIN usuarios e ON e.id = v.empleado_id
+      WHERE v.usuario_id = $1
+      ORDER BY v.fecha DESC, v.id DESC`,
+    [usuario.id],
+  ),
+  consulta<RecompensaCanjeada>(
+    `SELECT r.id, r.usuario_id, r.empleado_id, e.nombre AS empleado_nombre,
+            r.tarjeton_num, r.hito, r.recompensa, r.notas, r.canjeado_en
+       FROM recompensas_canjeadas r
+       JOIN usuarios e ON e.id = r.empleado_id
+      WHERE r.usuario_id = $1
+      ORDER BY r.canjeado_en DESC`,
+    [usuario.id],
+  ),
+]);
+
+const resumen = construirResumenTarjeton(visitas, canjes);
+
+// Asignamos a cada visita su número de huellita y tarjetón para mostrarlo en el historial
+const cronologicas = [...visitas].sort((a, b) => (a.fecha !== b.fecha ? a.fecha.localeCompare(b.fecha) : a.id - b.id));
+const numeroPorVisita = new Map<number, { tarjeton: number; sello: number }>();
+cronologicas.forEach((v, idx) => {
+  numeroPorVisita.set(v.id, {
+    tarjeton: Math.floor(idx / SELLOS_POR_TARJETON) + 1,
+    sello: (idx % SELLOS_POR_TARJETON) + 1,
+  });
+});
+---
+
+<SistemaLayout title="Mi tarjetón e historial de visitas">
+  <TarjetonHuellitas
+    clienteId={usuario.id}
+    clienteNombre={usuario.nombre}
+    clienteCorreo={usuario.correo}
+    resumen={resumen}
+  />
+
+  <div class="sis-card">
+    <div class="sis-citas-encabezado">
+      <div>
+        <h2>Historial de mis visitas</h2>
+        <p class="sis-muted">
+          {visitas.length === 0
+            ? 'Aún no tienes visitas selladas. Cada vez que asistas a Puppy and Kitty, nuestro personal sellará una huellita.'
+            : `Tienes ${visitas.length} ${visitas.length === 1 ? 'visita registrada' : 'visitas registradas'} en la clínica.`}
+        </p>
+      </div>
+      <a href="/sistema/citas" class="vet-btn-primary sis-btn-link">Agendar una cita</a>
+    </div>
+
+    <div class="sis-tabla-wrap">
+      <table class="sis-tabla">
+        <thead>
+          <tr>
+            <th scope="col">Sello</th>
+            <th scope="col">Fecha</th>
+            <th scope="col">Mascota</th>
+            <th scope="col">Servicio</th>
+            <th scope="col">Atendido por</th>
+            <th scope="col">Origen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {visitas.map((v) => {
+            const info = numeroPorVisita.get(v.id);
+            return (
+              <tr>
+                <td>
+                  <strong>🐾 #{info?.sello ?? 1}</strong>
+                  <div class="sis-muted sis-texto-chico">Tarjetón #{info?.tarjeton ?? 1}</div>
+                </td>
+                <td>
+                  {v.fecha}
+                  <div class="sis-muted sis-texto-chico">{formatearFechaCita(v.fecha)}</div>
+                </td>
+                <td>
+                  {v.mascota} <span class="sis-badge sis-badge-ok">{v.especie}</span>
+                </td>
+                <td>
+                  {v.servicio}
+                  {v.notas && <div class="sis-muted sis-texto-chico">{v.notas}</div>}
+                </td>
+                <td>{v.empleado_nombre}</td>
+                <td>
+                  {v.cita_id ? (
+                    <span class="sis-badge sis-badge-ok">Cita PK-{String(v.cita_id).padStart(4, '0')}</span>
+                  ) : (
+                    <span class="sis-muted sis-texto-chico">Visita en clínica</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+          {visitas.length === 0 && (
+            <tr>
+              <td colspan="6" class="sis-muted">
+                Todavía no hay visitas en tu historial. ¡Agenda tu primera cita y comienza a llenar tu tarjetón de huellitas!
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {canjes.length > 0 && (
+    <div class="sis-card">
+      <h2>Recompensas que has canjeado</h2>
+      <div class="sis-tabla-wrap">
+        <table class="sis-tabla">
+          <thead>
+            <tr>
+              <th scope="col">Premio</th>
+              <th scope="col">Tarjetón</th>
+              <th scope="col">Entregado por</th>
+              <th scope="col">Fecha de canje</th>
+            </tr>
+          </thead>
+          <tbody>
+            {canjes.map((c) => (
+              <tr>
+                <td>
+                  <strong>{c.recompensa}</strong>
+                  {c.notas && <div class="sis-muted sis-texto-chico">{c.notas}</div>}
+                </td>
+                <td>Tarjetón #{c.tarjeton_num} · {c.hito} huellitas</td>
+                <td>{c.empleado_nombre}</td>
+                <td>{fechaHora(c.canjeado_en)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )}
+</SistemaLayout>

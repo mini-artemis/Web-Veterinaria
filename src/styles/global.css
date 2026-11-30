@@ -1,5 +1,5 @@
-/* Colores: el verde principal es #0f766e (contraste 5.5:1 sobre blanco, cumple WCAG AA).
-   Sobre el fondo oscuro del footer se usa uno claro (#2dd4bf). */
+/* Colores: el azul pastel principal es #BAE8FF (hover #94DAFF, texto oscuro #0F2942).
+   Para enlaces y acentos sobre blanco se usa azul cielo profundo (#1E6FA8). */
 
 /* Estilos base: se respeta el tamaño de letra que el usuario elige en su navegador */
 *,
@@ -66,7 +66,7 @@ img {
 }
 
 .vet-logo span {
-  color: #0f766e;
+  color: #1E6FA8;
 }
 
 .vet-nav-menu {
@@ -89,7 +89,7 @@ img {
 
 .vet-links a:hover,
 .vet-links a.active {
-  color: #0f766e;
+  color: #1E6FA8;
 }
 
 /* Botón hamburguesa (oculto en escritorio) */
@@ -116,8 +116,9 @@ img {
 
 /* Botones */
 .vet-btn-primary {
-  background-color: #0f766e;
-  color: white;
+  background-color: #BAE8FF;
+  color: #0F2942;
+  border: 1px solid #93D5FA;
   border: none;
   padding: 0.625em 1.25em;
   border-radius: 999px;
@@ -128,7 +129,7 @@ img {
 }
 
 .vet-btn-primary:hover {
-  background-color: #115e59;
+  background-color: #94DAFF;
 }
 
 .vet-btn-light {
@@ -267,7 +268,7 @@ img {
   border-radius: 0.75rem;
   box-shadow: 0 0.25rem 0.375rem rgba(0, 0, 0, 0.05);
   text-align: left;
-  border-top: 0.25rem solid #0f766e;
+  border-top: 0.25rem solid #BAE8FF;
 }
 
 .vet-card h3 {
@@ -435,7 +436,7 @@ img {
 .vet-story-card {
   max-width: 30rem;
   background-color: rgba(255, 255, 255, 0.94);
-  border-top: 0.25rem solid #0f766e;
+  border-top: 0.25rem solid #BAE8FF;
   border-radius: 0.75rem;
   padding: clamp(1.5rem, 4vw, 2.5rem);
   box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.25);
@@ -450,7 +451,7 @@ img {
 }
 
 .vet-story-num {
-  color: #0f766e;
+  color: #1E6FA8;
   font-weight: 900;
   font-size: 0.875rem;
   letter-spacing: 0.1em;
@@ -479,7 +480,7 @@ img {
 .vet-about-stats > div {
   padding: 1rem;
   border-radius: 0.75rem;
-  background-color: rgba(13, 148, 136, 0.08);
+  background-color: rgba(186, 232, 255, 0.08);
   text-align: center;
 }
 
@@ -487,7 +488,7 @@ img {
   display: block;
   font-size: 1.5rem;
   font-weight: 900;
-  color: #0f766e;
+  color: #1E6FA8;
 }
 
 .vet-stat-label {
@@ -588,7 +589,7 @@ img {
   margin-bottom: 0.75rem;
   font-size: 1.5rem;
   border-radius: 0.75rem;
-  background-color: rgba(13, 148, 136, 0.1);
+  background-color: rgba(186, 232, 255, 0.1);
 }
 
 .vet-service-top .vet-service-icon {
@@ -609,7 +610,7 @@ img {
 }
 
 .vet-service-meta strong {
-  color: #0f766e;
+  color: #1E6FA8;
   font-size: 0.9375rem;
 }
 
@@ -625,14 +626,15 @@ img {
 }
 
 .vet-cat-btn:hover {
-  border-color: #0f766e;
-  color: #0f766e;
+  border-color: #8CD4FA;
+  background: #EDF8FF;
+  color: #0F2942;
 }
 
 .vet-cat-btn.active {
-  background: #0f766e;
-  border-color: #0f766e;
-  color: white;
+  background: #BAE8FF;
+  border-color: #8CD4FA;
+  color: #0F2942;
 }
 
 .vet-service h3,
@@ -673,8 +675,8 @@ img {
   height: 3rem;
   margin: 0 auto 1rem;
   border-radius: 50%;
-  background-color: #0f766e;
-  color: white;
+  background-color: #BAE8FF;
+  color: #0F2942;
   font-size: 1.25rem;
   font-weight: 900;
 }
@@ -685,7 +687,7 @@ img {
   padding: 1.5rem;
   border-radius: 0.75rem;
   background-color: #f9fafb;
-  border-left: 0.25rem solid #0f766e;
+  border-left: 0.25rem solid #BAE8FF;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -737,7 +739,7 @@ img {
   margin-top: 1rem !important;
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
-  background-color: rgba(13, 148, 136, 0.08);
+  background-color: rgba(186, 232, 255, 0.08);
   font-size: 0.875rem;
 }
 
@@ -755,7 +757,7 @@ img {
 
 .vet-hours div:last-child {
   border-bottom: none;
-  color: #0f766e;
+  color: #1E6FA8;
   font-weight: bold;
 }
 
@@ -772,9 +774,9 @@ img {
 .vet-cta {
   padding: clamp(2.5rem, 6vw, 4rem) 1rem;
   text-align: center;
-  color: white;
-  background-color: #0f766e; /* respaldo del degradado */
-  background-image: linear-gradient(135deg, #0f766e, #115e59);
+  color: #0F2942;
+  background-color: #BAE8FF; /* respaldo del degradado */
+  background-image: linear-gradient(135deg, #D2F0FF, #BAE8FF);
 }
 
 .vet-cta h2 {
@@ -804,9 +806,9 @@ img {
   height: 4.5rem;
   margin: 0 auto 1rem;
   border-radius: 50%;
-  background-color: #0f766e;
-  background-image: linear-gradient(135deg, #0f766e, #115e59);
-  color: white;
+  background-color: #BAE8FF;
+  background-image: linear-gradient(135deg, #D2F0FF, #BAE8FF);
+  color: #0F2942;
   font-size: 1.375rem;
   font-weight: 900;
 }
@@ -814,7 +816,7 @@ img {
 .vet-team-role {
   display: block;
   margin-bottom: 0.75rem;
-  color: #0f766e;
+  color: #1E6FA8;
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -829,7 +831,7 @@ img {
 .vet-org-node {
   position: relative;
   width: 100%;
-  border: 0.125rem solid #0f766e;
+  border: 0.125rem solid #BAE8FF;
   border-radius: 0.75rem;
   background-color: white;
   box-shadow: 0 0.25rem 0.375rem rgba(0, 0, 0, 0.05);
@@ -851,7 +853,7 @@ img {
   margin: 0 auto 0.5rem;
   border-radius: 50%;
   object-fit: cover;
-  background-color: rgba(13, 148, 136, 0.15);
+  background-color: rgba(186, 232, 255, 0.15);
   font-size: 1.75rem;
   line-height: 1;
   filter: grayscale(1);
@@ -875,14 +877,14 @@ img {
   display: block;
   padding: 0.375rem 0.5rem;
   border-radius: 0 0 0.5rem 0.5rem;
-  background-color: #0f766e;
-  color: white;
+  background-color: #BAE8FF;
+  color: #0F2942;
   font-size: 0.8125rem;
   font-weight: 600;
 }
 
 .vet-org-node:focus-visible {
-  outline: 0.125rem solid #0f766e;
+  outline: 0.125rem solid #BAE8FF;
   outline-offset: 0.125rem;
 }
 
@@ -990,7 +992,7 @@ img {
   left: 50%;
   width: 0.125rem;
   margin-left: -0.0625rem;
-  background-color: #0f766e;
+  background-color: #BAE8FF;
 }
 
 /* Rama izquierda y tarjeta derecha: cada una se une a la línea central con un tramo horizontal */
@@ -1007,7 +1009,7 @@ img {
   top: 5.5rem;
   width: 2.5rem;
   height: 0.125rem;
-  background-color: #0f766e;
+  background-color: #BAE8FF;
 }
 
 .vet-org-side-left {
@@ -1067,7 +1069,7 @@ img {
   width: 0.125rem;
   height: 1.5rem;
   margin-left: -0.0625rem;
-  background-color: #0f766e;
+  background-color: #BAE8FF;
 }
 
 /* Barra horizontal que une las áreas */
@@ -1078,7 +1080,7 @@ img {
   left: 0;
   right: 0;
   height: 0.125rem;
-  background-color: #0f766e;
+  background-color: #BAE8FF;
 }
 
 .vet-org-area-1::after {
@@ -1103,7 +1105,7 @@ img {
   content: '';
   position: absolute;
   left: -1.125rem;
-  background-color: #0f766e;
+  background-color: #BAE8FF;
 }
 
 /* Tramo horizontal hacia la tarjeta */
@@ -1171,7 +1173,7 @@ img {
   content: '✓';
   position: absolute;
   left: 0;
-  color: #0f766e;
+  color: #1E6FA8;
   font-weight: 900;
 }
 
@@ -1195,7 +1197,7 @@ img {
 }
 
 .vet-faq summary::marker {
-  color: #0f766e;
+  color: #1E6FA8;
 }
 
 .vet-faq details p {
@@ -1234,7 +1236,7 @@ img {
 }
 
 .footer-col h3 span {
-  color: #2dd4bf;
+  color: #BAE8FF;
 }
 
 .footer-col h4 {
@@ -1257,10 +1259,10 @@ img {
 }
 
 .social-links a {
-  color: #2dd4bf;
+  color: #BAE8FF;
   text-decoration: none;
   font-weight: bold;
-  background-color: rgba(13, 148, 136, 0.1);
+  background-color: rgba(186, 232, 255, 0.1);
   padding: 0.5em 1em;
   border-radius: 999px;
   white-space: nowrap;
@@ -1268,8 +1270,8 @@ img {
 }
 
 .social-links a:hover {
-  background-color: #0f766e;
-  color: white;
+  background-color: #BAE8FF;
+  color: #0F2942;
 }
 
 .footer-bottom {
@@ -1431,7 +1433,7 @@ img {
     top: 4rem;
     width: 1.25rem;
     height: 0.125rem;
-    background-color: #0f766e;
+    background-color: #BAE8FF;
   }
 
   .vet-org-col-left .vet-org-branch::after {
@@ -1450,7 +1452,7 @@ img {
     top: -1.5rem; /* cubre el espacio con la rama de arriba */
     bottom: 0;
     width: 0.125rem;
-    background-color: #0f766e;
+    background-color: #BAE8FF;
   }
 
   .vet-org-col-left .vet-org-branch::before {
@@ -1485,7 +1487,7 @@ img {
 
   .vet-org-body {
     padding: 0 0 0.5rem;
-    border: 0.125rem solid #0f766e;
+    border: 0.125rem solid #BAE8FF;
     border-radius: 0.75rem;
     background-color: white;
     overflow: hidden;
@@ -1497,7 +1499,7 @@ img {
     aspect-ratio: 1;
     margin: 0 0 0.5rem;
     border-radius: 0;
-    border-bottom: 0.125rem solid #0f766e;
+    border-bottom: 0.125rem solid #BAE8FF;
     font-size: 3rem;
   }
 
@@ -1528,7 +1530,7 @@ img {
     content: '';
     position: absolute;
     left: -1rem;
-    background-color: #0f766e;
+    background-color: #BAE8FF;
   }
 
   .vet-org-branch:has(.vet-org-subs) > .vet-org-node::before {
@@ -1635,60 +1637,167 @@ img {
   box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.06);
 }
 
+.sis-section {
+  padding-top: clamp(1.25rem, 3vw, 2rem);
+}
+
 .sis-login h1,
 .sis-titulo {
-  color: #1f2937;
-  margin: 0 0 0.5rem;
-  font-size: clamp(1.5rem, 3vw + 0.5rem, 2rem);
+  color: #0F2942;
+  margin: 0 0 1rem;
+  font-size: clamp(1.5rem, 3vw + 0.5rem, 1.95rem);
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .sis-muted {
   color: #6b7280;
 }
 
-.sis-barra {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid #e5e7eb;
+/* Encabezado moderno del sistema: tarjeta superior de perfil + barra de submenús */
+.sis-shell-header {
+  background: white;
+  border-radius: 1.15rem;
+  border: 1px solid #D5EEFC;
+  border-top: 0.35rem solid #BAE8FF;
+  box-shadow: 0 0.35rem 1.25rem rgba(15, 41, 66, 0.06);
+  margin-bottom: 1.75rem;
+  overflow: hidden;
 }
 
-.sis-tabs {
+.sis-perfil-bar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem clamp(1rem, 2.5vw, 1.5rem);
+  background: linear-gradient(135deg, #FFFFFF 0%, #F5FBFF 100%);
+  border-bottom: 1px solid #E5F4FD;
+}
+
+.sis-perfil-identidad {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.sis-perfil-avatar {
+  display: grid;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #D6F1FF 0%, #BAE8FF 100%);
+  border: 2px solid #8CD4FA;
+  color: #0F2942;
+  font-weight: 900;
+  font-size: 1rem;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+  box-shadow: 0 0.15rem 0.45rem rgba(130, 206, 250, 0.35);
+}
+
+.sis-perfil-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.sis-perfil-linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
 }
 
-.sis-tabs a {
-  padding: 0.5em 1em;
+.sis-perfil-nombre {
+  font-size: 1.05rem;
+  color: #0F2942;
+  line-height: 1.2;
+}
+
+.sis-rol-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.65rem;
   border-radius: 999px;
-  text-decoration: none;
-  color: #374151;
-  font-weight: 600;
-  background: white;
-  border: 1px solid #d1d5db;
+  background: #BAE8FF;
+  color: #0F2942;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
 }
 
-.sis-tabs a[aria-current='page'] {
-  background: #0f766e;
-  border-color: #0f766e;
-  color: white;
+.sis-perfil-correo {
+  font-size: 0.82rem;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.sis-sesion {
+.sis-perfil-salir {
+  margin: 0;
+}
+
+.sis-btn-salir {
+  font-size: 0.875rem;
+  padding: 0.45em 1.05em;
+  border-color: #CBD5E1;
+  color: #334155;
+}
+
+.sis-btn-salir:hover {
+  background: #FEE2E2;
+  border-color: #FCA5A5;
+  color: #991B1B;
+}
+
+/* Barra de submenús con iconos y selección suave en #BAE8FF */
+.sis-tabs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  color: #4b5563;
+  gap: 0.45rem;
+  padding: 0.7rem clamp(0.85rem, 2.5vw, 1.35rem);
+  background: #F8FCFF;
 }
 
-.sis-sesion form {
-  margin: 0;
+.sis-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.7rem;
+  text-decoration: none;
+  color: #334155;
+  font-size: 0.9rem;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sis-tabs a:hover {
+  background: #EDF8FF;
+  border-color: #CFEBFD;
+  color: #0F2942;
+}
+
+.sis-tabs a[aria-current='page'] {
+  background: #BAE8FF;
+  border-color: #8CD4FA;
+  color: #0F2942;
+  font-weight: 700;
+  box-shadow: 0 0.15rem 0.45rem rgba(130, 206, 250, 0.35);
+}
+
+.sis-tab-icono {
+  font-size: 0.95rem;
+  line-height: 1;
 }
 
 .sis-grid {
@@ -1763,7 +1872,7 @@ img {
 .sis-form :focus-visible,
 .sis-filtros :focus-visible,
 .sis-inline :focus-visible {
-  outline: 3px solid #0f766e;
+  outline: 3px solid #BAE8FF;
   outline-offset: 1px;
 }
 
@@ -1809,15 +1918,15 @@ img {
   font-weight: 600;
   padding: 0.45em 1em;
   border-radius: 999px;
-  border: 1px solid #0f766e;
+  border: 1px solid #8CD4FA;
   background: white;
-  color: #0f766e;
+  color: #1E6FA8;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .sis-btn-sec:hover {
-  background: #f0fdfa;
+  background: #F2FAFF;
 }
 
 .sis-btn-link {
@@ -1879,7 +1988,7 @@ img {
 }
 
 .sis-tabla a {
-  color: #0f766e;
+  color: #1E6FA8;
   font-weight: 600;
 }
 
@@ -1908,8 +2017,8 @@ img {
 }
 
 .sis-badge-ok {
-  background: #ccfbf1;
-  color: #115e59;
+  background: #DAF2FF;
+  color: #0F4C75;
 }
 
 .sis-alerta {
@@ -1924,8 +2033,8 @@ img {
 }
 
 .sis-alerta-ok {
-  background: #ccfbf1;
-  color: #115e59;
+  background: #DAF2FF;
+  color: #0F4C75;
 }
 
 .sis-datos {
@@ -1967,7 +2076,7 @@ img {
 }
 
 .sis-avisos a {
-  color: #0f766e;
+  color: #1E6FA8;
   font-weight: 600;
 }
 
@@ -1990,11 +2099,11 @@ img {
 
 /* Proveedor al que se le dio clic desde el inventario */
 .sis-tabla-proveedores tr.sis-fila-activa > * {
-  background: #ccfbf1;
+  background: #DAF2FF;
 }
 
 .sis-tabla-proveedores tr.sis-fila-activa > th {
-  box-shadow: inset 4px 0 0 #0f766e;
+  box-shadow: inset 4px 0 0 #BAE8FF;
 }
 
 /* Contraseña en tabla de usuarios (mostrar / ocultar) */
@@ -2040,7 +2149,7 @@ img {
 
 .sis-bienvenida-img {
   margin: 0.5rem auto;
-  border: 0.25rem solid #0f766e;
+  border: 0.25rem solid #BAE8FF;
 }
 
 /* Citas y comprobantes */
@@ -2106,11 +2215,11 @@ img {
 }
 
 .sis-cita-ticket {
-  border: 2px solid #0f766e;
+  border: 2px solid #BAE8FF;
   border-radius: 0.875rem;
   background: #ffffff;
   overflow: hidden;
-  box-shadow: 0 0.25rem 0.75rem rgba(15, 118, 110, 0.08);
+  box-shadow: 0 0.25rem 0.75rem rgba(130, 206, 250, 0.08);
   display: flex;
   flex-direction: column;
 }
@@ -2121,8 +2230,8 @@ img {
   align-items: center;
   gap: 1rem;
   padding: 0.875rem 1.25rem;
-  background: #0f766e;
-  color: white;
+  background: #BAE8FF;
+  color: #0F2942;
 }
 
 .sis-cita-ticket-head strong {
@@ -2151,9 +2260,9 @@ img {
 
 .sis-cita-ticket-foot {
   padding: 0.75rem 1.25rem;
-  background: #f0fdfa;
-  border-top: 1px solid #ccfbf1;
-  color: #115e59;
+  background: #F2FAFF;
+  border-top: 1px solid #DAF2FF;
+  color: #0F4C75;
   font-size: 0.8125rem;
   font-weight: 600;
 }
@@ -2242,7 +2351,7 @@ img {
   margin-top: 0.25rem;
   width: 1.125rem;
   height: 1.125rem;
-  accent-color: #0f766e;
+  accent-color: #5BBBF0;
   flex-shrink: 0;
 }
 
@@ -2252,7 +2361,34 @@ img {
   border-top: 1px solid #e5e7eb;
 }
 
-/* Catálogo de servicios en el sistema (/sistema/servicios) */
+.sis-badge-completada {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.sis-bienvenida-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.tarj-mini-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.15rem;
+  border-radius: 999px;
+  background: #fffbeb;
+  border: 1.5px dashed #d97706;
+  color: #78350f;
+  font-size: 0.9375rem;
+}
+
+/* ===== Apartado de empleado y catálogo de servicios ===== */
+.emp-kpis,
 .sis-servicios-resumen {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
@@ -2260,6 +2396,1126 @@ img {
   margin-bottom: 1.25rem;
 }
 
+.emp-kpi {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  border-top: 0.25rem solid #BAE8FF;
+}
+
+.emp-kpi-num {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #1E6FA8;
+}
+
+.emp-kpi-premio {
+  color: #b45309;
+}
+
+.emp-kpi-label {
+  font-weight: 700;
+  color: #1f2937;
+}
+
+.emp-btn-chico {
+  font-size: 0.875rem;
+  padding: 0.45em 0.95em;
+}
+
+.emp-buscador {
+  margin-top: 0.75rem;
+}
+
+.emp-resumen-cliente {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px dashed #d1d5db;
+}
+
+/* ===== Tarjetón de Huellitas (tarjeta física de sellos) ===== */
+.tarj-wrap {
+  margin-bottom: 1.5rem;
+}
+
+.tarj-card {
+  position: relative;
+  border-radius: 1.25rem;
+  padding: 0.65rem;
+  background: linear-gradient(145deg, #fffdf7 0%, #F2FAFF 100%);
+  border: 2px solid #BAE8FF;
+  box-shadow:
+    0 0.75rem 1.75rem rgba(130, 206, 250, 0.12),
+    0 0.125rem 0.25rem rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+
+/* Muescas laterales estilo boleto / tarjetón perforado */
+.tarj-card::before,
+.tarj-card::after {
+  content: '';
+  position: absolute;
+  top: 5.8rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: #f9fafb;
+  border: 2px solid #BAE8FF;
+  z-index: 2;
+}
+
+.tarj-card::before {
+  left: -0.85rem;
+}
+
+.tarj-card::after {
+  right: -0.85rem;
+}
+
+.tarj-marco {
+  border: 2px dashed rgba(130, 206, 250, 0.38);
+  border-radius: 0.95rem;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.tarj-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.15rem clamp(1rem, 3vw, 1.75rem);
+  background: linear-gradient(135deg, #D6F1FF 0%, #BAE8FF 100%);
+  color: #0F2942;
+}
+
+.tarj-marca {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.tarj-logo {
+  width: 3.35rem;
+  height: 3.35rem;
+  border-radius: 50%;
+  background: white;
+  padding: 0.2rem;
+  object-fit: contain;
+  border: 2px solid #BAE8FF;
+  flex-shrink: 0;
+}
+
+.tarj-eyebrow {
+  display: block;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1E5F8A;
+  font-weight: 700;
+}
+
+.tarj-titulo {
+  margin: 0.1rem 0 0;
+  font-size: clamp(1.25rem, 2.5vw + 0.5rem, 1.65rem);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #0F2942;
+}
+
+.tarj-contador {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 0.55rem 1rem;
+  border-radius: 0.875rem;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid #8CD4FA;
+  text-align: right;
+}
+
+.tarj-ciclo {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #1E5F8A;
+}
+
+.tarj-fraccion {
+  font-size: 1.55rem;
+  line-height: 1.1;
+  color: #0F2942;
+}
+
+.tarj-fraccion span {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1E5F8A;
+}
+
+.tarj-sub {
+  font-size: 0.75rem;
+  color: #335C7A;
+}
+
+.tarj-perforacion {
+  height: 0;
+  border-top: 2px dashed rgba(130, 206, 250, 0.35);
+}
+
+.tarj-titular {
+  padding: 1rem clamp(1rem, 3vw, 1.75rem) 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.tarj-titular-datos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem 1.5rem;
+}
+
+.tarj-label {
+  display: block;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #6b7280;
+  font-weight: 700;
+}
+
+.tarj-titular-datos strong {
+  font-size: 1.05rem;
+  color: #1f2937;
+}
+
+.tarj-correo {
+  display: inline-block;
+  margin-left: 0.5rem;
+  font-size: 0.85rem;
+  color: #6b7280;
+}
+
+.tarj-folio-box {
+  text-align: right;
+}
+
+.tarj-progreso-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.tarj-progreso-barra {
+  height: 0.65rem;
+  border-radius: 999px;
+  background: #e5e7eb;
+  overflow: hidden;
+}
+
+.tarj-progreso-relleno {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #BAE8FF 0%, #5BBBF0 65%, #d97706 100%);
+  transition: width 0.35s ease;
+}
+
+.tarj-meta-texto {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #0F4C75;
+}
+
+/* Cuadrícula de 10 casillas de sellos con huellitas */
+.tarj-sellos-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.85rem;
+  padding: 1rem clamp(1rem, 3vw, 1.75rem) 1.25rem;
+}
+
+.tarj-casilla {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  padding: 0.8rem 0.5rem 0.7rem;
+  border-radius: 0.9rem;
+  background: #fffdf9;
+  border: 2px dashed #cbd5e1;
+  text-align: center;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.tarj-casilla:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0.35rem 0.75rem rgba(130, 206, 250, 0.1);
+}
+
+.tarj-casilla-num {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #9ca3af;
+}
+
+.tarj-casilla-hito {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fffbeb 0%, #fffdf7 100%);
+}
+
+.tarj-casilla-hito .tarj-casilla-num {
+  color: #b45309;
+}
+
+.tarj-casilla-sellada {
+  border-style: solid;
+  border-color: rgba(130, 206, 250, 0.45);
+  background: linear-gradient(180deg, #F2FAFF 0%, #ffffff 100%);
+}
+
+.tarj-casilla-sellada .tarj-casilla-num {
+  color: #1E6FA8;
+}
+
+.tarj-casilla-hito-sellada {
+  border-color: #d97706;
+  background: linear-gradient(180deg, #fef3c7 0%, #fffdf7 100%);
+}
+
+/* Círculo interior del sello (contorno tenue si pendiente; anillo de tinta si sellado) */
+.tarj-circulo {
+  position: relative;
+  width: 4.35rem;
+  height: 4.35rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #d1d5db;
+  background: rgba(243, 244, 246, 0.45);
+}
+
+.tarj-casilla-hito .tarj-circulo {
+  border-color: #fbbf24;
+  background: rgba(254, 243, 199, 0.45);
+}
+
+.tarj-huella-svg {
+  width: 2.55rem;
+  height: 2.55rem;
+  fill: none;
+  stroke: #cbd5e1;
+  stroke-width: 2.4;
+}
+
+.tarj-casilla-hito .tarj-huella-svg {
+  stroke: #f59e0b;
+}
+
+/* Sello estampado con tinta real (doble anillo + rotación sutil) */
+.tarj-sello-tinta {
+  border: 2.5px solid #3B9ED8;
+  outline: 2px dashed rgba(130, 206, 250, 0.55);
+  outline-offset: -5px;
+  background: radial-gradient(circle, rgba(186, 232, 255, 0.65) 0%, rgba(242, 250, 255, 0.9) 100%);
+  transform: rotate(var(--angulo, -6deg));
+  box-shadow: 0 0.15rem 0.4rem rgba(130, 206, 250, 0.18);
+}
+
+.tarj-sello-tinta .tarj-huella-svg {
+  fill: #3B9ED8;
+  stroke: none;
+  transform: translateY(-2px);
+}
+
+.tarj-casilla-hito-sellada .tarj-sello-tinta {
+  border-color: #b45309;
+  outline-color: rgba(180, 83, 9, 0.55);
+  background: radial-gradient(circle, rgba(254, 243, 199, 0.85) 0%, rgba(255, 251, 235, 0.95) 100%);
+  box-shadow: 0 0.15rem 0.45rem rgba(180, 83, 9, 0.22);
+}
+
+.tarj-casilla-hito-sellada .tarj-sello-tinta .tarj-huella-svg {
+  fill: #b45309;
+}
+
+.tarj-sello-ok {
+  position: absolute;
+  bottom: 0.28rem;
+  font-size: 0.48rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #1E6FA8;
+  background: rgba(255, 255, 255, 0.88);
+  padding: 0.05rem 0.28rem;
+  border-radius: 999px;
+}
+
+.tarj-casilla-hito-sellada .tarj-sello-ok {
+  color: #92400e;
+}
+
+.tarj-casilla-info {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  max-width: 100%;
+}
+
+.tarj-casilla-info strong {
+  font-size: 0.78rem;
+  color: #0F4C75;
+  text-transform: capitalize;
+}
+
+.tarj-casilla-info span {
+  font-size: 0.74rem;
+  color: #4b5563;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 8.5rem;
+}
+
+.tarj-pendiente-txt {
+  font-size: 0.75rem;
+  color: #9ca3af;
+}
+
+.tarj-premio-tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.tarj-premio-tag-listo {
+  background: #d97706;
+  color: white;
+  border-color: #b45309;
+}
+
+.tarj-premio-tag-canjeado {
+  background: #DAF2FF;
+  color: #0F4C75;
+  border-color: #BAE8FF;
+}
+
+/* Recompensas pendientes de tarjetones previos */
+.tarj-previas {
+  margin: 0 clamp(1rem, 3vw, 1.75rem) 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  background: #fffbeb;
+  border: 1.5px solid #f59e0b;
+  color: #78350f;
+}
+
+.tarj-previas ul {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.tarj-previas li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* Sección inferior de premios del tarjetón */
+.tarj-recompensas {
+  padding: 1rem clamp(1rem, 3vw, 1.75rem) 1.25rem;
+  border-top: 2px dashed rgba(130, 206, 250, 0.25);
+  background: rgba(242, 250, 255, 0.45);
+}
+
+.tarj-recompensas-titulo {
+  margin: 0 0 0.85rem;
+  font-size: 1rem;
+  color: #0F4C75;
+}
+
+.tarj-recompensas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.85rem;
+}
+
+.tarj-recompensa {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.85rem;
+  background: white;
+  border: 1.5px solid #e5e7eb;
+}
+
+.tarj-recompensa-disponible {
+  border-color: #d97706;
+  background: #fffbeb;
+  box-shadow: 0 0.2rem 0.6rem rgba(217, 119, 6, 0.14);
+}
+
+.tarj-recompensa-canjeada {
+  border-color: #BAE8FF;
+  background: #F2FAFF;
+}
+
+.tarj-recompensa-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.tarj-recompensa-icono {
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.65rem;
+  background: #F2FAFF;
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+.tarj-recompensa-disponible .tarj-recompensa-icono {
+  background: #fef3c7;
+}
+
+.tarj-recompensa-hito {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #1E6FA8;
+}
+
+.tarj-recompensa-disponible .tarj-recompensa-hito {
+  color: #b45309;
+}
+
+.tarj-recompensa h4 {
+  margin: 0;
+  font-size: 0.98rem;
+  color: #1f2937;
+}
+
+.tarj-recompensa p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #4b5563;
+  flex-grow: 1;
+}
+
+.tarj-recompensa-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.tarj-chip {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+}
+
+.tarj-chip-pendiente {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.tarj-chip-disponible {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.tarj-chip-canjeada {
+  background: #DAF2FF;
+  color: #0F4C75;
+}
+
+.tarj-btn-canjear {
+  font-size: 0.8125rem;
+  padding: 0.35em 0.9em;
+}
+
+.tarj-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem clamp(1rem, 3vw, 1.75rem);
+  background: #BAE8FF;
+  color: #0F2942;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+@media (max-width: 56em) {
+  .tarj-sellos-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 34em) {
+  .tarj-sellos-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tarj-contador,
+  .tarj-folio-box {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .tarj-card::before,
+  .tarj-card::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tarj-casilla,
+  .tarj-progreso-relleno,
+  .trab-card {
+    transition: none;
+  }
+}
+
+/* ===== Directorio y fichas de trabajadores (/sistema/empleados) ===== */
+.sis-modal-ancho {
+  max-width: 46rem;
+}
+
+.trab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1.15rem;
+}
+
+.trab-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1.15rem;
+  border-radius: 0.95rem;
+  border: 1px solid #e5e7eb;
+  border-top: 0.25rem solid #BAE8FF;
+  background: #ffffff;
+  box-shadow: 0 0.125rem 0.45rem rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.trab-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0.4rem 1rem rgba(130, 206, 250, 0.1);
+}
+
+.trab-card-inactivo {
+  border-top-color: #9ca3af;
+  background: #f9fafb;
+  opacity: 0.82;
+}
+
+.trab-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.trab-avatar-img,
+.trab-avatar-iniciales {
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.trab-avatar-img {
+  object-fit: cover;
+  border: 2px solid #BAE8FF;
+}
+
+.trab-avatar-iniciales {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #D2F0FF, #BAE8FF);
+  color: #0F2942;
+  font-weight: 800;
+  font-size: 1.25rem;
+}
+
+.trab-card-titulos {
+  min-width: 0;
+}
+
+.trab-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.2rem;
+}
+
+.trab-badges .sis-badge {
+  margin-left: 0;
+}
+
+.trab-codigo {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #374151;
+  background: #f3f4f6;
+  padding: 0.12em 0.5em;
+  border-radius: 0.375rem;
+}
+
+.trab-card-titulos h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #1f2937;
+  line-height: 1.25;
+}
+
+.trab-puesto {
+  margin: 0.15rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1E6FA8;
+}
+
+.trab-detalles {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid #f3f4f6;
+  border-bottom: 1px solid #f3f4f6;
+  font-size: 0.875rem;
+  flex-grow: 1;
+}
+
+.trab-detalles > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+}
+
+.trab-detalles dt {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+  font-weight: 700;
+}
+
+.trab-detalles dd {
+  margin: 0;
+  color: #1f2937;
+  overflow-wrap: anywhere;
+}
+
+.trab-detalles a {
+  color: #1E6FA8;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.trab-detalles a:hover {
+  text-decoration: underline;
+}
+
+.trab-card-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* Ficha individual (/sistema/empleados/[id]) */
+.trab-ficha-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+  border-top: 0.25rem solid #BAE8FF;
+}
+
+.trab-ficha-foto,
+.trab-ficha-iniciales {
+  width: 6.5rem;
+  height: 6.5rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.trab-ficha-foto {
+  object-fit: cover;
+  border: 3px solid #BAE8FF;
+}
+
+.trab-ficha-iniciales {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #D2F0FF, #BAE8FF);
+  color: #0F2942;
+  font-size: 2rem;
+  font-weight: 900;
+}
+
+.trab-ficha-resumen {
+  flex: 1;
+  min-width: 15rem;
+}
+
+.trab-ficha-resumen h2 {
+  margin: 0.25rem 0 0.15rem;
+  font-size: clamp(1.35rem, 2.5vw + 0.5rem, 1.75rem);
+}
+
+.trab-ficha-puesto {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1E6FA8;
+}
+
+/* ===== Panel organizado de Visitas y Sellos (/sistema/tarjetones) ===== */
+.sis-btn-aviso {
+  border-color: #b45309;
+  color: #92400e;
+}
+
+.sis-btn-aviso:hover {
+  background: #fef3c7;
+}
+
+.sellos-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.sellos-kpis-compactos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  flex: 1;
+}
+
+.sellos-kpi-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem;
+  border-radius: 0.85rem;
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-left: 4px solid #BAE8FF;
+  box-shadow: 0 0.125rem 0.35rem rgba(0, 0, 0, 0.04);
+  min-width: 12.5rem;
+}
+
+.sellos-kpi-pill.sellos-kpi-alerta {
+  border-left-color: #d97706;
+  background: #fffbeb;
+}
+
+.sellos-kpi-val {
+  font-size: 1.65rem;
+  font-weight: 900;
+  line-height: 1;
+  color: #1E6FA8;
+}
+
+.sellos-kpi-alerta .sellos-kpi-val {
+  color: #b45309;
+}
+
+.sellos-kpi-pill strong {
+  display: block;
+  font-size: 0.9rem;
+  color: #1f2937;
+}
+
+.sellos-kpi-pill span:last-child {
+  font-size: 0.76rem;
+  color: #6b7280;
+}
+
+.sellos-top-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+/* Sub-pestañas del panel de sellos */
+.sellos-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 2px solid #e5e7eb;
+  padding-bottom: 0.65rem;
+}
+
+.sellos-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  padding: 0.55rem 1.05rem;
+  border-radius: 0.65rem;
+  border: 1px solid #d1d5db;
+  background: white;
+  color: #374151;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.sellos-subtab:hover {
+  background: #F2FAFF;
+  border-color: #BAE8FF;
+  color: #1E6FA8;
+}
+
+.sellos-subtab.activo {
+  background: #BAE8FF;
+  border-color: #8CD4FA;
+  color: #0F2942;
+}
+
+.sellos-subtab-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.45rem;
+  height: 1.35rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.sellos-subtab.activo .sellos-subtab-num {
+  background: rgba(15, 41, 66, 0.12);
+  color: #0F2942;
+}
+
+.sellos-subtab-num.alerta {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.sellos-subtab.activo .sellos-subtab-num.alerta {
+  background: #fbbf24;
+  color: #78350f;
+}
+
+/* Maestro-Detalle: lista lateral de clientes + tarjetón a la derecha */
+.sellos-workspace {
+  display: grid;
+  grid-template-columns: minmax(16.5rem, 20rem) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.sellos-sidebar {
+  margin-bottom: 0;
+  padding: 1rem;
+  position: sticky;
+  top: 1rem;
+}
+
+.sellos-sidebar-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-bottom: 0.85rem;
+}
+
+.sellos-sidebar-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.sellos-buscador-input {
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #9ca3af;
+  border-radius: 0.55rem;
+  background: #f9fafb;
+  color: #1f2937;
+}
+
+.sellos-buscador-input:focus-visible {
+  outline: 3px solid #BAE8FF;
+  outline-offset: 1px;
+  background: white;
+}
+
+.sellos-clientes-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 36rem;
+  overflow-y: auto;
+}
+
+.sellos-cliente-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.7rem;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  text-decoration: none;
+  color: #1f2937;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.sellos-cliente-item:hover {
+  background: #F2FAFF;
+  border-color: #BAE8FF;
+}
+
+.sellos-cliente-item.activo {
+  background: #DAF2FF;
+  border-color: #8CD4FA;
+  box-shadow: inset 4px 0 0 #BAE8FF;
+}
+
+.sellos-cliente-texto {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sellos-cliente-texto strong {
+  font-size: 0.9rem;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sellos-cliente-texto span {
+  font-size: 0.76rem;
+  color: #6b7280;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sellos-cliente-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.sellos-pill-huella {
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: #F2FAFF;
+  color: #0F4C75;
+}
+
+.sellos-cliente-item.activo .sellos-pill-huella {
+  background: #BAE8FF;
+  color: #0F2942;
+}
+
+.sellos-pill-premio {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.sellos-detalle {
+  min-width: 0;
+}
+
+.sellos-detalle-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1.15rem;
+  border-radius: 0.85rem;
+  background: white;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 0.125rem 0.35rem rgba(0, 0, 0, 0.04);
+}
+
+@media (max-width: 62em) {
+  .sellos-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .sellos-sidebar {
+    position: static;
+  }
+
+  .sellos-clientes-lista {
+    max-height: 18rem;
+  }
+}
+
+/* Catálogo de servicios en el sistema (/sistema/servicios) */
 .sis-servicios-resumen .sis-card {
   margin-bottom: 0;
 }
@@ -2268,7 +3524,7 @@ img {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  border-left: 0.25rem solid #0f766e;
+  border-left: 0.25rem solid #BAE8FF;
 }
 
 .sis-resumen-etiqueta {
@@ -2280,7 +3536,7 @@ img {
 .sis-resumen-numero {
   font-size: 1.75rem;
   font-weight: 800;
-  color: #0f766e;
+  color: #1E6FA8;
   line-height: 1.1;
 }
 
@@ -2298,12 +3554,12 @@ img {
   height: 2.5rem;
   flex-shrink: 0;
   border-radius: 0.625rem;
-  background-color: rgba(15, 118, 110, 0.1);
+  background-color: rgba(186, 232, 255, 0.35);
   font-size: 1.25rem;
 }
 
 .sis-servicio-precio {
-  color: #0f766e;
+  color: #1E6FA8;
   white-space: nowrap;
 }
 
@@ -2322,7 +3578,7 @@ img {
   flex-direction: column;
   gap: 0.75rem;
   margin-bottom: 0;
-  border-top: 0.25rem solid #0f766e;
+  border-top: 0.25rem solid #BAE8FF;
 }
 
 .sis-servicio-card h3 {

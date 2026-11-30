@@ -1,0 +1,512 @@
+---
+import { Image } from 'astro:assets';
+import SistemaLayout from '../../../layouts/SistemaLayout.astro';
+import { puede } from '../../../lib/auth';
+import { consulta, esDuplicado } from '../../../lib/db';
+import {
+  AREAS_EMPLEADO,
+  calcularAntiguedad,
+  fotoEmpleado,
+  inicialesEmpleado,
+  leerEmpleado,
+  TURNOS_EMPLEADO,
+  type Empleado,
+} from '../../../lib/empleados';
+import { entero, pesos, texto } from '../../../lib/forms';
+
+export const prerender = false;
+
+const usuario = Astro.locals.usuario!;
+if (!puede(usuario, 'empleados.ver')) {
+  return new Response('No tienes permiso para ver el directorio de empleados.', { status: 403 });
+}
+const puedeAdministrar = puede(usuario, 'empleados.administrar');
+
+let mensaje = '';
+let error = '';
+let abrirModal: 'crear' | 'editar' | '' = '';
+let valoresForm: Record<string, string> = {};
+
+if (Astro.request.method === 'POST') {
+  if (!puedeAdministrar) {
+    return new Response('No tienes permiso para administrar trabajadores.', { status: 403 });
+  }
+  const datos = await Astro.request.formData();
+  const accion = texto(datos, 'accion');
+
+  if (accion === 'crear' || accion === 'editar') {
+    const id = entero(datos, 'id');
+    const leido = leerEmpleado(datos);
+    valoresForm = {
+      id: texto(datos, 'id'),
+      codigo: texto(datos, 'codigo'),
+      nombre: texto(datos, 'nombre'),
+      puesto: texto(datos, 'puesto'),
+      area: texto(datos, 'area'),
+      telefono: texto(datos, 'telefono'),
+      correo: texto(datos, 'correo'),
+      turno: texto(datos, 'turno'),
+      horario: texto(datos, 'horario'),
+      fecha_ingreso: texto(datos, 'fecha_ingreso'),
+      salario: texto(datos, 'salario'),
+      rfc: texto(datos, 'rfc'),
+      nss: texto(datos, 'nss'),
+      cedula_profesional: texto(datos, 'cedula_profesional'),
+      direccion: texto(datos, 'direccion'),
+      contacto_emergencia: texto(datos, 'contacto_emergencia'),
+      notas: texto(datos, 'notas'),
+    };
+
+    if (leido.error) {
+      error = leido.error;
+      abrirModal = accion;
+    } else {
+      const e = leido.empleado!;
+      try {
+        if (accion === 'crear') {
+          await consulta(
+            `INSERT INTO empleados (
+               codigo, nombre, puesto, area, telefono, correo, turno, horario,
+               fecha_ingreso, salario, rfc, nss, cedula_profesional, direccion, contacto_emergencia, notas
+             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+            [
+              e.codigo, e.nombre, e.puesto, e.area, e.telefono, e.correo, e.turno, e.horario,
+              e.fecha_ingreso, e.salario, e.rfc, e.nss, e.cedula_profesional, e.direccion, e.contacto_emergencia, e.notas,
+            ],
+          );
+          mensaje = `Trabajador ${e.nombre} (${e.codigo}) registrado correctamente.`;
+          valoresForm = {};
+        } else if (!Number.isInteger(id) || id <= 0) {
+          error = 'Trabajador no válido.';
+        } else {
+          await consulta(
+            `UPDATE empleados
+                SET codigo = $1, nombre = $2, puesto = $3, area = $4, telefono = $5, correo = $6,
+                    turno = $7, horario = $8, fecha_ingreso = $9, salario = $10, rfc = $11, nss = $12,
+                    cedula_profesional = $13, direccion = $14, contacto_emergencia = $15, notas = $16,
+                    actualizado_en = now()
+              WHERE id = $17`,
+            [
+              e.codigo, e.nombre, e.puesto, e.area, e.telefono, e.correo, e.turno, e.horario,
+              e.fecha_ingreso, e.salario, e.rfc, e.nss, e.cedula_profesional, e.direccion, e.contacto_emergencia, e.notas,
+              id,
+            ],
+          );
+          mensaje = `Información de ${e.nombre} actualizada.`;
+          valoresForm = {};
+        }
+      } catch (err) {
+        abrirModal = accion;
+        error = esDuplicado(err)
+          ? `Ya existe otro trabajador con el código ${e.codigo}.`
+          : 'No se pudo guardar la información del trabajador.';
+      }
+    }
+  } else if (accion === 'estado') {
+    const id = entero(datos, 'id');
+    if (Number.isInteger(id) && id > 0) {
+      await consulta('UPDATE empleados SET activo = NOT activo, actualizado_en = now() WHERE id = $1', [id]);
+      mensaje = 'Estado laboral del trabajador actualizado.';
+    }
+  }
+}
+
+// Filtros por URL
+const q = (Astro.url.searchParams.get('q') ?? '').trim();
+const areaFiltro = (Astro.url.searchParams.get('area') ?? '').trim();
+const verInactivos = Astro.url.searchParams.get('inactivos') === '1';
+
+const todosEmpleados = await consulta<Empleado>('SELECT * FROM empleados ORDER BY activo DESC, codigo ASC');
+
+const activos = todosEmpleados.filter((e) => e.activo);
+const areasUnicas = Array.from(new Set([...AREAS_EMPLEADO, ...todosEmpleados.map((e) => e.area)]));
+const nominaMensual = activos.reduce((acc, e) => acc + (e.salario ?? 0), 0);
+
+const filtrados = todosEmpleados.filter((e) => {
+  if (!verInactivos && !e.activo) return false;
+  if (areaFiltro && e.area !== areaFiltro) return false;
+  if (q) {
+    const aguja = q.toLowerCase();
+    const coincide =
+      e.nombre.toLowerCase().includes(aguja) ||
+      e.codigo.toLowerCase().includes(aguja) ||
+      e.puesto.toLowerCase().includes(aguja) ||
+      e.area.toLowerCase().includes(aguja) ||
+      (e.correo ?? '').toLowerCase().includes(aguja);
+    if (!coincide) return false;
+  }
+  return true;
+});
+
+// Código sugerido para un nuevo trabajador (ej. EMP-015)
+const siguienteNumero = todosEmpleados.length + 1;
+const codigoSugerido = `EMP-${String(siguienteNumero).padStart(3, '0')}`;
+---
+
+<SistemaLayout title="Empleados">
+  {mensaje && <p class="sis-alerta sis-alerta-ok" role="status">{mensaje}</p>}
+  {error && !abrirModal && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+
+  <!-- Indicadores de plantilla -->
+  <div class="emp-kpis">
+    <div class="sis-card emp-kpi">
+      <span class="emp-kpi-num">{activos.length}</span>
+      <span class="emp-kpi-label">Trabajadores activos</span>
+      <span class="sis-muted sis-texto-chico">Total registrados: {todosEmpleados.length}</span>
+    </div>
+    <div class="sis-card emp-kpi">
+      <span class="emp-kpi-num">{new Set(activos.map((e) => e.area)).size}</span>
+      <span class="emp-kpi-label">Áreas de la clínica</span>
+      <span class="sis-muted sis-texto-chico">Dirección, Administración, Cirugía, Medicina, Estética</span>
+    </div>
+    {puedeAdministrar && (
+      <div class="sis-card emp-kpi">
+        <span class="emp-kpi-num">{pesos(nominaMensual)}</span>
+        <span class="emp-kpi-label">Nómina mensual activa</span>
+        <span class="sis-muted sis-texto-chico">Suma de sueldos del personal activo</span>
+      </div>
+    )}
+  </div>
+
+  <!-- Barra de búsqueda, filtros y botón de alta -->
+  <div class="sis-acciones">
+    <form method="get" class="sis-filtros">
+      <label>
+        Buscar trabajador
+        <input type="search" name="q" value={q} placeholder="Nombre, código o puesto..." />
+      </label>
+      <label>
+        Área
+        <select name="area">
+          <option value="">Todas las áreas</option>
+          {areasUnicas.map((a) => <option value={a} selected={a === areaFiltro}>{a}</option>)}
+        </select>
+      </label>
+      <label class="sis-check">
+        <input type="checkbox" name="inactivos" value="1" checked={verInactivos} />
+        Ver dados de baja
+      </label>
+      <button type="submit" class="sis-btn-sec">Filtrar</button>
+      {(q || areaFiltro || verInactivos) && <a href="/sistema/empleados" class="sis-btn-sec sis-btn-link">Limpiar</a>}
+    </form>
+
+    {puedeAdministrar && (
+      <button type="button" id="btn-nuevo-empleado" class="vet-btn-primary">
+        + Nuevo trabajador
+      </button>
+    )}
+  </div>
+
+  <!-- Directorio en tarjetas visuales (con foto, puesto, horario y contacto) -->
+  <div class="sis-card">
+    <div class="sis-citas-encabezado">
+      <div>
+        <h2>Directorio del personal</h2>
+        <p class="sis-muted">
+          Mostrando {filtrados.length} de {todosEmpleados.length} trabajadores. Haz clic en <strong>Ver ficha</strong> para consultar el expediente completo.
+        </p>
+      </div>
+    </div>
+
+    <div class="trab-grid">
+      {filtrados.map((emp) => {
+        const foto = fotoEmpleado(emp.foto_clave);
+        return (
+          <article class:list={['trab-card', { 'trab-card-inactivo': !emp.activo }]}>
+            <div class="trab-card-head">
+              {foto ? (
+                <Image
+                  src={foto}
+                  alt={`Foto de ${emp.nombre}`}
+                  width={68}
+                  height={68}
+                  class="trab-avatar-img"
+                />
+              ) : (
+                <span class="trab-avatar-iniciales" aria-hidden="true">{inicialesEmpleado(emp.nombre)}</span>
+              )}
+
+              <div class="trab-card-titulos">
+                <div class="trab-badges">
+                  <span class="trab-codigo">{emp.codigo}</span>
+                  <span class="sis-badge sis-badge-ok">{emp.area}</span>
+                  {!emp.activo && <span class="sis-badge sis-badge-alerta">Baja</span>}
+                </div>
+                <h3>{emp.nombre}</h3>
+                <p class="trab-puesto">{emp.puesto}</p>
+              </div>
+            </div>
+
+            <dl class="trab-detalles">
+              <div>
+                <dt>Turno y horario</dt>
+                <dd>{emp.turno}{emp.horario ? ` · ${emp.horario}` : ''}</dd>
+              </div>
+              <div>
+                <dt>Correo</dt>
+                <dd>{emp.correo ? <a href={`mailto:${emp.correo}`}>{emp.correo}</a> : '—'}</dd>
+              </div>
+              <div>
+                <dt>Teléfono</dt>
+                <dd>{emp.telefono ? <a href={`tel:${emp.telefono.replace(/[^+\d]/g, '')}`}>{emp.telefono}</a> : '—'}</dd>
+              </div>
+              <div>
+                <dt>Antigüedad</dt>
+                <dd>
+                  {calcularAntiguedad(emp.fecha_ingreso)}
+                  {emp.fecha_ingreso && <span class="sis-muted"> (desde {emp.fecha_ingreso})</span>}
+                </dd>
+              </div>
+              {puedeAdministrar && emp.salario !== null && (
+                <div>
+                  <dt>Sueldo mensual</dt>
+                  <dd><strong>{pesos(emp.salario)}</strong></dd>
+                </div>
+              )}
+            </dl>
+
+            <div class="trab-card-acciones">
+              <a href={`/sistema/empleados/${emp.id}`} class="vet-btn-primary sis-btn-link emp-btn-chico">
+                Ver ficha completa
+              </a>
+              {puedeAdministrar && (
+                <>
+                  <button
+                    type="button"
+                    class="sis-btn-sec emp-btn-chico btn-editar-empleado"
+                    data-id={emp.id}
+                    data-codigo={emp.codigo}
+                    data-nombre={emp.nombre}
+                    data-puesto={emp.puesto}
+                    data-area={emp.area}
+                    data-telefono={emp.telefono ?? ''}
+                    data-correo={emp.correo ?? ''}
+                    data-turno={emp.turno}
+                    data-horario={emp.horario ?? ''}
+                    data-fecha-ingreso={emp.fecha_ingreso ?? ''}
+                    data-salario={emp.salario ?? ''}
+                    data-rfc={emp.rfc ?? ''}
+                    data-nss={emp.nss ?? ''}
+                    data-cedula={emp.cedula_profesional ?? ''}
+                    data-direccion={emp.direccion ?? ''}
+                    data-emergencia={emp.contacto_emergencia ?? ''}
+                    data-notas={emp.notas ?? ''}
+                  >
+                    Editar
+                  </button>
+                  <form method="post" class="sis-inline">
+                    <input type="hidden" name="accion" value="estado" />
+                    <input type="hidden" name="id" value={emp.id} />
+                    <button
+                      type="submit"
+                      class:list={['sis-btn-sec emp-btn-chico', { 'sis-btn-peligro': emp.activo }]}
+                    >
+                      {emp.activo ? 'Dar de baja' : 'Reactivar'}
+                    </button>
+                  </form>
+                </>
+              )}
+            </div>
+          </article>
+        );
+      })}
+      {filtrados.length === 0 && (
+        <p class="sis-muted">No se encontraron trabajadores con los filtros seleccionados.</p>
+      )}
+    </div>
+  </div>
+
+  <!-- Modal para crear o editar trabajador -->
+  {puedeAdministrar && (
+    <dialog
+      id="modal-empleado"
+      class="sis-modal sis-modal-ancho"
+      data-abrir={abrirModal}
+      data-codigo-sugerido={codigoSugerido}
+    >
+      <div class="sis-modal-contenido">
+        <div class="sis-modal-head">
+          <h2 id="modal-empleado-titulo">
+            {abrirModal === 'editar' ? 'Editar trabajador' : 'Registrar nuevo trabajador'}
+          </h2>
+          <button type="button" id="btn-cerrar-modal-emp" class="sis-btn-sec" aria-label="Cerrar ventana">✕</button>
+        </div>
+
+        {error && abrirModal && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+
+        <form method="post" class="sis-form" id="form-empleado">
+          <input type="hidden" name="accion" id="emp-accion" value={abrirModal || 'crear'} />
+          <input type="hidden" name="id" id="emp-id" value={valoresForm.id ?? ''} />
+
+          <div class="sis-form-grid">
+            <label>
+              Código de empleado
+              <input name="codigo" id="emp-codigo" required maxlength="20" value={valoresForm.codigo || codigoSugerido} placeholder="EMP-015" />
+            </label>
+            <label class="sis-span-2">
+              Nombre completo
+              <input name="nombre" id="emp-nombre" required maxlength="100" value={valoresForm.nombre ?? ''} placeholder="Ej. Ana Laura Pérez Gómez" />
+            </label>
+          </div>
+
+          <div class="sis-form-grid">
+            <label>
+              Puesto
+              <input name="puesto" id="emp-puesto" required maxlength="80" value={valoresForm.puesto ?? ''} placeholder="Ej. Médico veterinario" />
+            </label>
+            <label>
+              Área / Departamento
+              <select name="area" id="emp-area" required>
+                {AREAS_EMPLEADO.map((a) => (
+                  <option value={a} selected={valoresForm.area === a}>{a}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div class="sis-form-grid">
+            <label>
+              Turno
+              <select name="turno" id="emp-turno" required>
+                {TURNOS_EMPLEADO.map((t) => (
+                  <option value={t} selected={valoresForm.turno === t}>{t}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Horario
+              <input name="horario" id="emp-horario" maxlength="80" value={valoresForm.horario ?? ''} placeholder="Ej. Lun-Vie 9:00 a 18:00" />
+            </label>
+          </div>
+
+          <div class="sis-form-grid">
+            <label>
+              Correo electrónico
+              <input type="email" name="correo" id="emp-correo" maxlength="100" value={valoresForm.correo ?? ''} placeholder="nombre@puppyandkitty.com" />
+            </label>
+            <label>
+              Teléfono / Extensión
+              <input name="telefono" id="emp-telefono" maxlength="50" value={valoresForm.telefono ?? ''} placeholder="+52 (55) 1234-5678 ext. 115" />
+            </label>
+          </div>
+
+          <div class="sis-form-grid">
+            <label>
+              Fecha de ingreso
+              <input type="date" name="fecha_ingreso" id="emp-fecha-ingreso" value={valoresForm.fecha_ingreso ?? ''} />
+            </label>
+            <label>
+              Sueldo mensual (MXN)
+              <input type="number" name="salario" id="emp-salario" min="0" step="0.01" value={valoresForm.salario ?? ''} placeholder="15000.00" />
+            </label>
+          </div>
+
+          <div class="sis-form-grid">
+            <label>
+              RFC
+              <input name="rfc" id="emp-rfc" maxlength="13" value={valoresForm.rfc ?? ''} placeholder="12 o 13 caracteres" />
+            </label>
+            <label>
+              NSS (IMSS)
+              <input name="nss" id="emp-nss" maxlength="15" value={valoresForm.nss ?? ''} placeholder="11 dígitos" />
+            </label>
+            <label>
+              Cédula profesional (opcional)
+              <input name="cedula_profesional" id="emp-cedula" maxlength="25" value={valoresForm.cedula_profesional ?? ''} />
+            </label>
+          </div>
+
+          <div class="sis-form-grid">
+            <label>
+              Domicilio
+              <input name="direccion" id="emp-direccion" maxlength="160" value={valoresForm.direccion ?? ''} />
+            </label>
+            <label>
+              Contacto de emergencia
+              <input name="contacto_emergencia" id="emp-emergencia" maxlength="120" value={valoresForm.contacto_emergencia ?? ''} placeholder="Nombre y teléfono" />
+            </label>
+          </div>
+
+          <label>
+            Notas u observaciones laborales
+            <textarea name="notas" id="emp-notas" rows="2" maxlength="300">{valoresForm.notas ?? ''}</textarea>
+          </label>
+
+          <div class="sis-modal-botones">
+            <button type="submit" class="vet-btn-primary">Guardar trabajador</button>
+            <button type="button" id="btn-cancelar-modal-emp" class="sis-btn-sec">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+  )}
+</SistemaLayout>
+
+<script>
+  const modalEmp = document.getElementById('modal-empleado') as HTMLDialogElement | null;
+  const tituloModal = document.getElementById('modal-empleado-titulo');
+  const setVal = (id: string, val: string) => {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+    if (el) el.value = val;
+  };
+
+  document.getElementById('btn-nuevo-empleado')?.addEventListener('click', () => {
+    if (!modalEmp) return;
+    if (tituloModal) tituloModal.textContent = 'Registrar nuevo trabajador';
+    setVal('emp-accion', 'crear');
+    setVal('emp-id', '');
+    setVal('emp-codigo', modalEmp.dataset.codigoSugerido ?? '');
+    setVal('emp-nombre', '');
+    setVal('emp-puesto', '');
+    setVal('emp-area', 'Medicina general');
+    setVal('emp-turno', 'Completo');
+    setVal('emp-horario', '');
+    setVal('emp-correo', '');
+    setVal('emp-telefono', '');
+    setVal('emp-fecha-ingreso', '');
+    setVal('emp-salario', '');
+    setVal('emp-rfc', '');
+    setVal('emp-nss', '');
+    setVal('emp-cedula', '');
+    setVal('emp-direccion', '');
+    setVal('emp-emergencia', '');
+    setVal('emp-notas', '');
+    modalEmp.showModal();
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-editar-empleado').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!modalEmp) return;
+      if (tituloModal) tituloModal.textContent = `Editar trabajador: ${btn.dataset.nombre ?? ''}`;
+      setVal('emp-accion', 'editar');
+      setVal('emp-id', btn.dataset.id ?? '');
+      setVal('emp-codigo', btn.dataset.codigo ?? '');
+      setVal('emp-nombre', btn.dataset.nombre ?? '');
+      setVal('emp-puesto', btn.dataset.puesto ?? '');
+      setVal('emp-area', btn.dataset.area ?? 'Medicina general');
+      setVal('emp-turno', btn.dataset.turno ?? 'Completo');
+      setVal('emp-horario', btn.dataset.horario ?? '');
+      setVal('emp-correo', btn.dataset.correo ?? '');
+      setVal('emp-telefono', btn.dataset.telefono ?? '');
+      setVal('emp-fecha-ingreso', btn.dataset.fechaIngreso ?? '');
+      setVal('emp-salario', btn.dataset.salario ?? '');
+      setVal('emp-rfc', btn.dataset.rfc ?? '');
+      setVal('emp-nss', btn.dataset.nss ?? '');
+      setVal('emp-cedula', btn.dataset.cedula ?? '');
+      setVal('emp-direccion', btn.dataset.direccion ?? '');
+      setVal('emp-emergencia', btn.dataset.emergencia ?? '');
+      setVal('emp-notas', btn.dataset.notas ?? '');
+      modalEmp.showModal();
+    });
+  });
+
+  document.getElementById('btn-cerrar-modal-emp')?.addEventListener('click', () => modalEmp?.close());
+  document.getElementById('btn-cancelar-modal-emp')?.addEventListener('click', () => modalEmp?.close());
+  modalEmp?.addEventListener('click', (e) => {
+    if (e.target === modalEmp) modalEmp.close();
+  });
+
+  if (modalEmp?.dataset.abrir) {
+    modalEmp.showModal();
+  }
+</script>

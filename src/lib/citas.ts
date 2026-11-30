@@ -32,8 +32,31 @@ export interface CitaDetallada {
   notas: string | null;
   fecha: string;
   hora: string;
-  estado: 'programada' | 'cancelada';
+  estado: 'programada' | 'completada' | 'no_asistio' | 'cancelada';
   creado_en: Date;
+}
+
+export interface CitaNoAsistida {
+  id: number;
+  mascota: string;
+  fecha: string;
+  hora: string;
+}
+
+/**
+ * Marca como 'no_asistio' todas las citas que siguen en estado 'programada'
+ * cuya fecha sea igual o anterior a la fecha de corte (por defecto hoy en México).
+ */
+export async function marcarCitasNoAsistidas(fechaCorte = ahoraEnMexico().fecha) {
+  const { consulta } = await import('./db');
+  return consulta<CitaNoAsistida>(
+    `UPDATE citas
+        SET estado = 'no_asistio'
+      WHERE estado = 'programada'
+        AND fecha <= $1
+    RETURNING id, mascota, fecha, hora`,
+    [fechaCorte],
+  );
 }
 
 export function etiquetaHora(hora: string) {
@@ -162,49 +185,51 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
   const fechaLarga = formatearFechaCita(cita.fecha);
   const horaTexto = etiquetaHora(cita.hora);
   const cancelada = cita.estado === 'cancelada';
+  const completada = cita.estado === 'completada';
+  const noAsistio = cita.estado === 'no_asistio';
 
   const ops: string[] = [];
 
-  // 1. Fondo general suave de hoja clínica y doble marco en verde veterinario (#0f766e)
-  ops.push('0.988 0.996 0.995 rg');
+  // 1. Fondo general suave de hoja clínica y doble marco en azul pastel (#BAE8FF)
+  ops.push('0.984 0.992 1.000 rg');
   ops.push('28 28 556 736 re f');
 
-  ops.push('0.059 0.463 0.431 RG');
+  ops.push('0.549 0.831 0.980 RG');
   ops.push('2 w');
   ops.push('28 28 556 736 re S');
 
-  ops.push('0.75 0.90 0.88 RG');
+  ops.push('0.729 0.910 1.000 RG');
   ops.push('0.75 w');
   ops.push('33 33 546 726 re S');
 
-  // 2. Encabezado superior con franja verde veterinario y azul marino
-  ops.push('0.059 0.463 0.431 rg');
+  // 2. Encabezado superior con franja azul pastel (#BAE8FF)
+  ops.push('0.729 0.910 1.000 rg');
   ops.push('28 632 556 132 re f');
 
-  // Franja decorativa inferior del encabezado en verde menta (#2dd4bf)
-  ops.push('0.176 0.831 0.749 rg');
+  // Franja decorativa inferior del encabezado en azul cielo (#8CD4FA)
+  ops.push('0.549 0.831 0.980 rg');
   ops.push('28 627 556 5 re f');
 
   // Recuadro blanco para el logo oficial de Puppy and Kitty
   ops.push('1 1 1 rg');
   ops.push('42 644 128 106 re f');
-  ops.push('0.176 0.831 0.749 RG');
+  ops.push('0.549 0.831 0.980 RG');
   ops.push('1.5 w');
   ops.push('42 644 128 106 re S');
 
   // Dibuja el logo JPEG incrustado (/Im1) dentro del recuadro blanco
   ops.push('q 118 0 0 96 47 649 cm /Im1 Do Q');
 
-  // Textos del encabezado de la clínica
-  ops.push('1 1 1 rg');
+  // Textos del encabezado de la clínica (azul marino profundo sobre #BAE8FF)
+  ops.push('0.059 0.161 0.259 rg');
   ops.push('BT /F2 19 Tf 182 728 Td (PUPPYS AND KITTY) Tj ET');
-  ops.push('0.80 0.98 0.95 rg');
+  ops.push('0.118 0.373 0.541 rg');
   ops.push('BT /F2 10 Tf 182 711 Td (' + escaparTextoPdf('CLÍNICA VETERINARIA · SALUD Y BIENESTAR ANIMAL') + ') Tj ET');
 
-  ops.push('1 1 1 rg');
+  ops.push('0.059 0.161 0.259 rg');
   ops.push('BT /F1 9 Tf 182 691 Td (' + escaparTextoPdf('Av. de las Mascotas #123, Col. Del Parque · Tel: +52 (55) 1234-5678') + ') Tj ET');
   ops.push('BT /F1 9 Tf 182 677 Td (' + escaparTextoPdf('Correo: contacto@puppyandkitty.com · Urgencias 24/7') + ') Tj ET');
-  ops.push('0.80 0.98 0.95 rg');
+  ops.push('0.118 0.373 0.541 rg');
   ops.push('BT /F2 8.5 Tf 182 657 Td (' + escaparTextoPdf('+ Consultas  + Vacunación  + Cirugía  + Laboratorio  + Estética') + ') Tj ET');
 
   // Tarjeta de Folio y Estado a la derecha del encabezado
@@ -212,7 +237,7 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
   ops.push('440 644 130 106 re f');
 
   // Cruz médica en la tarjeta del folio
-  ops.push('0.059 0.463 0.431 rg');
+  ops.push('0.118 0.435 0.659 rg');
   ops.push(cruzVeterinariaPdf(460, 732, 7));
   ops.push('BT /F2 9 Tf 472 729 Td (CARNET DE CITA) Tj ET');
 
@@ -221,21 +246,31 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
   ops.push('0.42 0.45 0.50 rg');
   ops.push('BT /F1 8 Tf 454 689 Td (FOLIO DE REGISTRO) Tj ET');
 
-  // Etiqueta de estado (PROGRAMADA en verde / CANCELADA en rojo)
+  // Etiqueta de estado
   if (cancelada) {
     ops.push('0.99 0.88 0.88 rg');
     ops.push('452 654 106 24 re f');
     ops.push('0.60 0.11 0.11 rg');
     ops.push('BT /F2 10 Tf 471 662 Td (CANCELADA) Tj ET');
-  } else {
-    ops.push('0.80 0.98 0.95 rg');
+  } else if (noAsistio) {
+    ops.push('0.996 0.953 0.780 rg');
     ops.push('452 654 106 24 re f');
-    ops.push('0.067 0.369 0.349 rg');
+    ops.push('0.573 0.251 0.055 rg');
+    ops.push('BT /F2 10 Tf 472 662 Td (' + escaparTextoPdf('NO ASISTIÓ') + ') Tj ET');
+  } else if (completada) {
+    ops.push('0.86 0.96 0.89 rg');
+    ops.push('452 654 106 24 re f');
+    ops.push('0.08 0.40 0.22 rg');
+    ops.push('BT /F2 10 Tf 469 662 Td (COMPLETADA) Tj ET');
+  } else {
+    ops.push('0.878 0.949 0.996 rg');
+    ops.push('452 654 106 24 re f');
+    ops.push('0.008 0.518 0.780 rg');
     ops.push('BT /F2 10 Tf 467 662 Td (PROGRAMADA) Tj ET');
   }
 
   // Huellas decorativas suaves en el fondo clínico
-  ops.push('0.90 0.97 0.96 rg');
+  ops.push('0.910 0.949 0.996 rg');
   ops.push(huellaPdf(548, 598, 0.9));
   ops.push(huellaPdf(522, 585, 0.65));
 
@@ -248,17 +283,17 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
   // Tarjeta izquierda: Paciente (Mascota)
   ops.push('1 1 1 rg');
   ops.push('42 465 256 115 re f');
-  ops.push('0.059 0.463 0.431 RG');
+  ops.push('0.549 0.831 0.980 RG');
   ops.push('1.2 w');
   ops.push('42 465 256 115 re S');
 
-  ops.push('0.059 0.463 0.431 rg');
+  ops.push('0.729 0.910 1.000 rg');
   ops.push('42 554 256 26 re f');
-  ops.push('1 1 1 rg');
+  ops.push('0.059 0.161 0.259 rg');
   ops.push('BT /F2 10 Tf 54 563 Td (' + escaparTextoPdf('FICHA DEL PACIENTE (MASCOTA)') + ') Tj ET');
 
   // Huellita decorativa dentro de la tarjeta de la mascota
-  ops.push('0.91 0.98 0.96 rg');
+  ops.push('0.922 0.957 0.996 rg');
   ops.push(huellaPdf(274, 486, 0.85));
 
   ops.push('0.42 0.45 0.50 rg');
@@ -268,7 +303,7 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
 
   ops.push('0.42 0.45 0.50 rg');
   ops.push('BT /F2 8.5 Tf 54 501 Td (ESPECIE:) Tj ET');
-  ops.push('0.059 0.463 0.431 rg');
+  ops.push('0.118 0.435 0.659 rg');
   ops.push('BT /F2 11 Tf 105 501 Td (' + escaparTextoPdf(cita.especie) + ') Tj ET');
 
   ops.push('0.42 0.45 0.50 rg');
@@ -279,13 +314,13 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
   // Tarjeta derecha: Datos del Propietario (Tutor)
   ops.push('1 1 1 rg');
   ops.push('314 465 256 115 re f');
-  ops.push('0.059 0.463 0.431 RG');
+  ops.push('0.549 0.831 0.980 RG');
   ops.push('1.2 w');
   ops.push('314 465 256 115 re S');
 
-  ops.push('0.11 0.21 0.36 rg');
+  ops.push('0.729 0.910 1.000 rg');
   ops.push('314 554 256 26 re f');
-  ops.push('1 1 1 rg');
+  ops.push('0.059 0.161 0.259 rg');
   ops.push('BT /F2 10 Tf 326 563 Td (' + escaparTextoPdf('DATOS DEL PROPIETARIO (TUTOR)') + ') Tj ET');
 
   ops.push('0.42 0.45 0.50 rg');
@@ -299,15 +334,15 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
   ops.push('BT /F1 9.5 Tf 326 487 Td (' + escaparTextoPdf(cita.cliente_correo.slice(0, 38)) + ') Tj ET');
 
   // 4. Recuadro central destacado: FECHA Y HORARIO DE LA CITA
-  ops.push('0.94 0.99 0.98 rg');
+  ops.push('0.949 0.980 1.000 rg');
   ops.push('42 372 528 78 re f');
-  ops.push('0.059 0.463 0.431 RG');
+  ops.push('0.549 0.831 0.980 RG');
   ops.push('1.5 w');
   ops.push('42 372 528 78 re S');
 
-  ops.push('0.059 0.463 0.431 rg');
+  ops.push('0.729 0.910 1.000 rg');
   ops.push('42 426 528 24 re f');
-  ops.push('1 1 1 rg');
+  ops.push('0.059 0.161 0.259 rg');
   ops.push('BT /F2 10 Tf 54 434 Td (' + escaparTextoPdf('FECHA Y HORARIO RESERVADO PARA LA ATENCIÓN') + ') Tj ET');
 
   ops.push('0.42 0.45 0.50 rg');
@@ -317,20 +352,20 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
   ops.push('BT /F2 12.5 Tf 54 388 Td (' + escaparTextoPdf(`${fechaCapitalizada} (${cita.fecha})`) + ') Tj ET');
 
   // Bloque resaltado de la hora a la derecha
-  ops.push('0.059 0.463 0.431 rg');
+  ops.push('0.729 0.910 1.000 rg');
   ops.push('410 380 146 38 re f');
-  ops.push('1 1 1 rg');
+  ops.push('0.059 0.161 0.259 rg');
   ops.push('BT /F1 8 Tf 424 406 Td (HORARIO DE CONSULTA) Tj ET');
   ops.push('BT /F2 14 Tf 440 388 Td (' + escaparTextoPdf(horaTexto) + ') Tj ET');
 
   // 5. Observaciones / Motivo clínico
   ops.push('1 1 1 rg');
   ops.push('42 288 528 70 re f');
-  ops.push('0.75 0.82 0.81 RG');
+  ops.push('0.75 0.82 0.90 RG');
   ops.push('1 w');
   ops.push('42 288 528 70 re S');
 
-  ops.push('0.059 0.463 0.431 rg');
+  ops.push('0.118 0.435 0.659 rg');
   ops.push('BT /F2 9.5 Tf 54 342 Td (' + escaparTextoPdf('OBSERVACIONES CLÍNICAS / NOTAS DEL PROPIETARIO:') + ') Tj ET');
 
   const textoNotas = cita.notas?.trim()
@@ -345,11 +380,11 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
   // 6. Indicaciones médicas pre-consulta (izquierda) y Sello/Firma del Médico Veterinario (derecha)
   ops.push('1 1 1 rg');
   ops.push('42 140 326 132 re f');
-  ops.push('0.75 0.82 0.81 RG');
+  ops.push('0.75 0.82 0.90 RG');
   ops.push('1 w');
   ops.push('42 140 326 132 re S');
 
-  ops.push('0.059 0.463 0.431 rg');
+  ops.push('0.118 0.435 0.659 rg');
   ops.push(cruzVeterinariaPdf(56, 256, 4.5));
   ops.push('BT /F2 9.5 Tf 66 252 Td (' + escaparTextoPdf('INDICACIONES PARA SU VISITA VETERINARIA') + ') Tj ET');
 
@@ -363,12 +398,12 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
   // Recuadro de Firma y Sello del Médico Veterinario
   ops.push('1 1 1 rg');
   ops.push('382 140 188 132 re f');
-  ops.push('0.75 0.82 0.81 RG');
+  ops.push('0.75 0.82 0.90 RG');
   ops.push('1 w');
   ops.push('382 140 188 132 re S');
 
   // Huella marca de agua en el espacio de sello
-  ops.push('0.92 0.98 0.97 rg');
+  ops.push('0.922 0.957 0.996 rg');
   ops.push(huellaPdf(476, 210, 1.4));
 
   ops.push('0.42 0.45 0.50 rg');
@@ -380,9 +415,9 @@ export function generarPdfCita(cita: CitaDetallada): Uint8Array<ArrayBuffer> {
   ops.push('BT /F1 8 Tf 426 153 Td (' + escaparTextoPdf('Firma y sello de recepción') + ') Tj ET');
 
   // 7. Pie de página institucional
-  ops.push('0.059 0.463 0.431 rg');
+  ops.push('0.729 0.910 1.000 rg');
   ops.push('28 28 556 36 re f');
-  ops.push('1 1 1 rg');
+  ops.push('0.059 0.161 0.259 rg');
   ops.push(
     'BT /F2 9 Tf 72 42 Td (' +
       escaparTextoPdf('PUPPYS AND KITTY · Clínica Veterinaria · Cuidamos a tu mejor amigo con amor y ciencia') +

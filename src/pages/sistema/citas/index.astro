@@ -108,7 +108,7 @@ const [citas, ocupadas, clientes, listaServiciosActivos] = await Promise.all([
        FROM citas c
        JOIN usuarios u ON u.id = c.usuario_id
       WHERE ($1 OR c.usuario_id = $2)
-      ORDER BY (c.estado = 'programada') DESC, c.fecha DESC, c.hora ASC`,
+      ORDER BY CASE c.estado WHEN 'programada' THEN 0 WHEN 'completada' THEN 1 WHEN 'no_asistio' THEN 2 ELSE 3 END, c.fecha DESC, c.hora ASC`,
     [esAdmin, usuario.id],
   ),
   // Solo las citas activas ('programada') ocupan horario
@@ -170,8 +170,11 @@ for (const o of ocupadas) {
           <tbody>
             {citas.map((c) => {
               const cancelada = c.estado === 'cancelada';
+              const completada = c.estado === 'completada';
+              const noAsistio = c.estado === 'no_asistio';
+              const programada = c.estado === 'programada';
               return (
-                <tr class:list={{ 'sis-inactivo': cancelada }}>
+                <tr class:list={{ 'sis-inactivo': cancelada || noAsistio }}>
                   <td><strong>PK-{String(c.id).padStart(4, '0')}</strong></td>
                   <td>
                     {c.cliente_nombre}
@@ -187,8 +190,19 @@ for (const o of ocupadas) {
                   <td>{c.fecha}</td>
                   <td>{etiquetaHora(c.hora)}</td>
                   <td>
-                    <span class:list={['sis-badge', cancelada ? 'sis-badge-alerta' : 'sis-badge-ok']}>
-                      {cancelada ? 'Cancelada' : 'Programada'}
+                    <span
+                      class:list={[
+                        'sis-badge',
+                        cancelada
+                          ? 'sis-badge-alerta'
+                          : noAsistio
+                            ? 'sis-badge-aviso'
+                            : completada
+                              ? 'sis-badge-completada'
+                              : 'sis-badge-ok',
+                      ]}
+                    >
+                      {cancelada ? 'Cancelada' : noAsistio ? 'No asistió' : completada ? 'Completada 🐾' : 'Programada'}
                     </span>
                   </td>
                   <td>
@@ -196,7 +210,7 @@ for (const o of ocupadas) {
                       <a href={`/sistema/citas/${c.id}/pdf`} class="sis-btn-sec sis-btn-link" download>
                         Descargar PDF
                       </a>
-                      {!cancelada && (
+                      {programada && (
                         <form
                           method="post"
                           class="sis-inline form-cancelar-cita"
@@ -226,13 +240,16 @@ for (const o of ocupadas) {
       <div class="sis-citas-tarjetas">
         {citas.map((c) => {
           const cancelada = c.estado === 'cancelada';
+          const completada = c.estado === 'completada';
+          const noAsistio = c.estado === 'no_asistio';
+          const programada = c.estado === 'programada';
           return (
-            <article class:list={['sis-cita-bloque', { 'sis-cita-cancelada': cancelada }]}>
+            <article class:list={['sis-cita-bloque', { 'sis-cita-cancelada': cancelada || noAsistio }]}>
               <div class="sis-cita-acciones-pdf">
                 <a href={`/sistema/citas/${c.id}/pdf`} class="vet-btn-primary sis-btn-link" download>
                   Descargar PDF
                 </a>
-                {!cancelada && (
+                {programada && (
                   <form method="post" class="sis-inline form-cancelar-cita" data-mascota={c.mascota}>
                     <input type="hidden" name="accion" value="cancelar" />
                     <input type="hidden" name="id" value={c.id} />
@@ -247,7 +264,7 @@ for (const o of ocupadas) {
                   <div>
                     <strong>Puppy and Kitty</strong>
                     <span>
-                      Folio PK-{String(c.id).padStart(4, '0')} · {cancelada ? 'CANCELADA' : 'PROGRAMADA'}
+                      Folio PK-{String(c.id).padStart(4, '0')} · {cancelada ? 'CANCELADA' : noAsistio ? 'NO ASISTIÓ' : completada ? 'COMPLETADA' : 'PROGRAMADA'}
                     </span>
                   </div>
                   <Image src={logoImg} alt="Logo Puppy and Kitty" width={40} height={40} class="sis-cita-ticket-logo" />
@@ -255,8 +272,19 @@ for (const o of ocupadas) {
                 <dl class="sis-datos sis-cita-ticket-body">
                   <dt>Estado</dt>
                   <dd>
-                    <span class:list={['sis-badge', cancelada ? 'sis-badge-alerta' : 'sis-badge-ok']}>
-                      {cancelada ? 'Cancelada' : 'Programada'}
+                    <span
+                      class:list={[
+                        'sis-badge',
+                        cancelada
+                          ? 'sis-badge-alerta'
+                          : noAsistio
+                            ? 'sis-badge-aviso'
+                            : completada
+                              ? 'sis-badge-completada'
+                              : 'sis-badge-ok',
+                      ]}
+                    >
+                      {cancelada ? 'Cancelada' : noAsistio ? 'No asistió' : completada ? 'Completada 🐾' : 'Programada'}
                     </span>
                   </dd>
                   <dt>Cliente</dt>
