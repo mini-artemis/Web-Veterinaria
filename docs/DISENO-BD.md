@@ -250,12 +250,31 @@ inventario cada producto enlaza a la ficha de su proveedor.
 
 ## Roles y permisos
 
-| Permiso | Administrador | Veterinario | Recepción | Usuario |
-|---|:-:|:-:|:-:|:-:|
-| Ver productos y existencias (`inventario.ver`) | ✅ | ✅ | ✅ | ❌ |
-| Registrar entradas y salidas (`inventario.movimiento`) | ✅ | ✅ | ❌ | ❌ |
-| Crear, editar y dar de baja productos (`inventario.editar`) | ✅ | ❌ | ❌ | ❌ |
-| Crear usuarios y asignar roles (`usuarios.administrar`) | ✅ | ❌ | ❌ | ❌ |
+| Permiso | Administrador | Veterinario | Recepción | Empleado | Usuario |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Ver productos y existencias (`inventario.ver`) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Registrar entradas y salidas (`inventario.movimiento`) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Crear, editar y dar de baja productos (`inventario.editar`) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Crear usuarios y asignar roles (`usuarios.administrar`) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Ver todas las citas y agendar (`citas.administrar`) | ✅ | ❌ | ❌ | ✅ | ❌ |
+| Registrar visitas, sellar tarjetones y entregar recompensas (`visitas.gestionar`) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Ver el directorio y fichas de trabajadores (`empleados.ver`) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Registrar, editar y dar de baja trabajadores (`empleados.administrar`) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Consultar el catálogo de servicios (`servicios.ver`) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Crear, editar y desactivar servicios (`servicios.administrar`) | ✅ | ❌ | ❌ | ❌ | ❌ |
+
+### Servicios (`migrations/0010_tabla_servicios.sql`)
+
+- **`servicios`**: catálogo de servicios veterinarios de la clínica (`codigo`, `nombre`, `categoria`, `icono`, `descripcion`, `especies`, `duracion_min`, `precio`, `activo`).
+
+### Trabajadores (`migrations/0008_tabla_empleados.sql`)
+
+- **`empleados`**: directorio y expediente laboral de los trabajadores de la clínica (código `EMP-001`, nombre, puesto, área, turno, horario, teléfono, correo, fecha de ingreso, salario mensual, RFC, NSS, cédula profesional, domicilio, contacto de emergencia, clave de foto y estado activo/baja).
+
+### Visitas y tarjetón de huellitas (`migrations/0007_empleado_visitas_tarjeton.sql`)
+
+- **`visitas`**: historial de visitas completadas por cada cliente. Cada fila equivale a **1 sello de huellita** en su tarjetón. Guarda cliente (`usuario_id`), empleado que atendió (`empleado_id`), cita opcional (`cita_id`, único para evitar duplicados), mascota, especie, servicio, notas y fecha.
+- **`recompensas_canjeadas`**: registro de premios entregados por tarjetón (`tarjeton_num`) y meta de huellitas (`hito`: `3` = 15% de descuento, `6` = bolsa de croquetas gratis, `10` = baño y estética gratis). La llave única `(usuario_id, tarjeton_num, hito)` evita canjear dos veces la misma recompensa.
 
 Para agregar un rol o un permiso nuevo basta con insertar filas en `roles`, `permisos` y `rol_permisos`.
 El código revisa los permisos, no los nombres de los roles.

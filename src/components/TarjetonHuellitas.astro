@@ -1,0 +1,236 @@
+---
+import { Image } from 'astro:assets';
+import logoImg from '../assets/logo.png';
+import { fechaHora } from '../lib/forms';
+import {
+  fechaCortaSello,
+  SELLOS_POR_TARJETON,
+  type CategoriaRecompensa,
+  type ResumenTarjeton,
+} from '../lib/visitas';
+
+interface Props {
+  clienteId: number;
+  clienteNombre: string;
+  clienteCorreo: string;
+  resumen: ResumenTarjeton;
+  modoEmpleado?: boolean;
+}
+
+const { clienteId, clienteNombre, clienteCorreo, resumen, modoEmpleado = false } = Astro.props;
+const folioCliente = `PK-C${String(clienteId).padStart(4, '0')}`;
+
+const iconosCategoria: Record<CategoriaRecompensa, string> = {
+  descuento: '🏷️',
+  croquetas: '🦴',
+  bano: '🛁',
+};
+---
+
+<section class="tarj-wrap" aria-label={`Tarjetón de huellitas de ${clienteNombre}`}>
+  <div class="tarj-card">
+    <div class="tarj-marco">
+      <!-- Encabezado del tarjetón -->
+      <header class="tarj-head">
+        <div class="tarj-marca">
+          <Image src={logoImg} alt="Logo Puppy and Kitty" width={54} height={54} class="tarj-logo" />
+          <div>
+            <span class="tarj-eyebrow">Club de Cliente Frecuente · Puppy and Kitty</span>
+            <h2 class="tarj-titulo">Tarjetón de Huellitas</h2>
+          </div>
+        </div>
+
+        <div class="tarj-contador">
+          <span class="tarj-ciclo">Tarjetón #{resumen.tarjetonActual}</span>
+          <strong class="tarj-fraccion">
+            {resumen.sellosActuales} <span>/ {SELLOS_POR_TARJETON}</span>
+          </strong>
+          <span class="tarj-sub">huellitas selladas</span>
+        </div>
+      </header>
+
+      <!-- Línea perforada divisoria tipo boleto / tarjetón físico -->
+      <div class="tarj-perforacion" aria-hidden="true"></div>
+
+      <!-- Datos del titular y barra de progreso -->
+      <div class="tarj-titular">
+        <div class="tarj-titular-datos">
+          <div>
+            <span class="tarj-label">Titular</span>
+            <strong>{clienteNombre}</strong>
+            <span class="tarj-correo">{clienteCorreo}</span>
+          </div>
+          <div class="tarj-folio-box">
+            <span class="tarj-label">Folio · Visitas totales</span>
+            <strong>{folioCliente} · {resumen.totalVisitas} {resumen.totalVisitas === 1 ? 'visita' : 'visitas'}</strong>
+          </div>
+        </div>
+
+        <div class="tarj-progreso-wrap">
+          <div
+            class="tarj-progreso-barra"
+            role="progressbar"
+            aria-valuenow={resumen.sellosActuales}
+            aria-valuemin={0}
+            aria-valuemax={SELLOS_POR_TARJETON}
+            aria-label={`Progreso del tarjetón: ${resumen.sellosActuales} de ${SELLOS_POR_TARJETON} huellitas`}
+          >
+            <div class="tarj-progreso-relleno" style={`width: ${resumen.porcentaje}%`}></div>
+          </div>
+          <p class="tarj-meta-texto">{resumen.siguienteMetaTexto}</p>
+        </div>
+      </div>
+
+      <!-- Cuadrícula de 10 sellos de huellitas -->
+      <div class="tarj-sellos-grid" role="list" aria-label="Casillas de sellos de huellitas">
+        {resumen.casillas.map((casilla) => {
+          const esHito = Boolean(casilla.recompensa);
+          const detalleTitle = casilla.visita
+            ? `Huellita #${casilla.numero} · ${casilla.visita.fecha} · ${casilla.visita.mascota} (${casilla.visita.servicio})`
+            : esHito
+              ? `Visita #${casilla.numero} · Premio: ${casilla.recompensa?.titulo}`
+              : `Visita #${casilla.numero} · Pendiente de sellar`;
+
+          return (
+            <div
+              role="listitem"
+              title={detalleTitle}
+              class:list={[
+                'tarj-casilla',
+                {
+                  'tarj-casilla-sellada': casilla.sellada,
+                  'tarj-casilla-hito': esHito,
+                  'tarj-casilla-hito-sellada': esHito && casilla.sellada,
+                },
+              ]}
+            >
+              <span class="tarj-casilla-num" aria-hidden="true">#{casilla.numero}</span>
+
+              <div
+                class:list={['tarj-circulo', { 'tarj-sello-tinta': casilla.sellada }]}
+                style={casilla.sellada ? `--angulo: ${casilla.angulo}deg` : undefined}
+              >
+                <!-- SVG de huellita (almohadilla principal + 4 deditos) -->
+                <svg
+                  class="tarj-huella-svg"
+                  viewBox="0 0 64 64"
+                  width="42"
+                  height="42"
+                  aria-hidden="true"
+                >
+                  <ellipse cx="15" cy="27" rx="5.5" ry="7.2" transform="rotate(-22 15 27)" />
+                  <ellipse cx="26.5" cy="17.5" rx="5.6" ry="7.6" transform="rotate(-8 26.5 17.5)" />
+                  <ellipse cx="38.5" cy="17.5" rx="5.6" ry="7.6" transform="rotate(8 38.5 17.5)" />
+                  <ellipse cx="49.5" cy="27" rx="5.5" ry="7.2" transform="rotate(22 49.5 27)" />
+                  <path d="M32 29c-9.8 0-16.8 8.3-16.8 15.8 0 5.3 4.2 8.7 9.5 8.7 3.2 0 5.1-1.3 7.3-1.3s4.1 1.3 7.3 1.3c5.3 0 9.5-3.4 9.5-8.7C48.8 37.3 41.8 29 32 29z" />
+                </svg>
+                {casilla.sellada && <span class="tarj-sello-ok" aria-hidden="true">SELLADO</span>}
+              </div>
+
+              {casilla.visita ? (
+                <div class="tarj-casilla-info">
+                  <strong>{fechaCortaSello(casilla.visita.fecha)}</strong>
+                  <span>{casilla.visita.mascota}</span>
+                </div>
+              ) : esHito ? (
+                <span class="tarj-premio-tag">{casilla.recompensa?.corto}</span>
+              ) : (
+                <span class="tarj-pendiente-txt">Pendiente</span>
+              )}
+
+              {casilla.sellada && esHito && (
+                <span
+                  class:list={[
+                    'tarj-premio-tag',
+                    casilla.estadoRecompensa === 'canjeada' ? 'tarj-premio-tag-canjeado' : 'tarj-premio-tag-listo',
+                  ]}
+                >
+                  {casilla.estadoRecompensa === 'canjeada' ? 'Canjeado ✓' : casilla.recompensa?.corto}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <!-- Recompensas pendientes de tarjetones anteriores (si las hubiera) -->
+      {resumen.recompensasPreviasDisponibles.length > 0 && (
+        <div class="tarj-previas" role="region" aria-label="Recompensas pendientes de tarjetones anteriores">
+          <strong>🎁 Recompensas pendientes de tarjetones anteriores:</strong>
+          <ul>
+            {resumen.recompensasPreviasDisponibles.map((r) => (
+              <li>
+                <span>
+                  Tarjetón #{r.tarjetonNum} ({r.definicion.hito} huellitas): <strong>{r.definicion.titulo}</strong>
+                </span>
+                {modoEmpleado ? (
+                  <form method="post" class="sis-inline form-canjear-recompensa" data-premio={r.definicion.titulo}>
+                    <input type="hidden" name="accion" value="canjear" />
+                    <input type="hidden" name="usuario_id" value={clienteId} />
+                    <input type="hidden" name="tarjeton_num" value={r.tarjetonNum} />
+                    <input type="hidden" name="hito" value={r.definicion.hito} />
+                    <button type="submit" class="vet-btn-primary tarj-btn-canjear">Entregar premio</button>
+                  </form>
+                ) : (
+                  <span class="sis-badge sis-badge-aviso">Listo para canjear en clínica</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <!-- Recompensas del tarjetón actual -->
+      <div class="tarj-recompensas">
+        <h3 class="tarj-recompensas-titulo">Recompensas de tu tarjetón #{resumen.tarjetonActual}</h3>
+        <div class="tarj-recompensas-grid">
+          {resumen.recompensasActuales.map((r) => (
+            <article class:list={['tarj-recompensa', `tarj-recompensa-${r.estado}`]}>
+              <div class="tarj-recompensa-head">
+                <span class="tarj-recompensa-icono" aria-hidden="true">
+                  {iconosCategoria[r.definicion.categoria]}
+                </span>
+                <div>
+                  <span class="tarj-recompensa-hito">{r.definicion.hito} huellitas</span>
+                  <h4>{r.definicion.titulo}</h4>
+                </div>
+              </div>
+              <p>{r.definicion.descripcion}</p>
+              <div class="tarj-recompensa-estado">
+                {r.estado === 'bloqueada' && (
+                  <span class="tarj-chip tarj-chip-pendiente">
+                    Faltan {r.faltan} {r.faltan === 1 ? 'visita' : 'visitas'}
+                  </span>
+                )}
+                {r.estado === 'disponible' && (
+                  <>
+                    <span class="tarj-chip tarj-chip-disponible">¡Listo para canjear!</span>
+                    {modoEmpleado && (
+                      <form method="post" class="sis-inline form-canjear-recompensa" data-premio={r.definicion.titulo}>
+                        <input type="hidden" name="accion" value="canjear" />
+                        <input type="hidden" name="usuario_id" value={clienteId} />
+                        <input type="hidden" name="tarjeton_num" value={r.tarjetonNum} />
+                        <input type="hidden" name="hito" value={r.definicion.hito} />
+                        <button type="submit" class="vet-btn-primary tarj-btn-canjear">Canjear</button>
+                      </form>
+                    )}
+                  </>
+                )}
+                {r.estado === 'canjeada' && (
+                  <span class="tarj-chip tarj-chip-canjeada">
+                    Canjeado ✓ {r.canje ? `· ${fechaHora(r.canje.canjeado_en)}` : ''}
+                  </span>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+
+      <footer class="tarj-foot">
+        <span>🐾 Cada visita atendida en Puppy and Kitty suma 1 huellita sellada por nuestro equipo.</span>
+        <span>Presenta tu cuenta en recepción para canjear tus premios.</span>
+      </footer>
+    </div>
+  </div>
+</section>

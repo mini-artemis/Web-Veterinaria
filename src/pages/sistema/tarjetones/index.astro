@@ -1,0 +1,897 @@
+---
+import TarjetonHuellitas from '../../../components/TarjetonHuellitas.astro';
+import SistemaLayout from '../../../layouts/SistemaLayout.astro';
+import { puede } from '../../../lib/auth';
+import {
+  ahoraEnMexico,
+  especiesCita,
+  etiquetaHora,
+  formatearFechaCita,
+  marcarCitasNoAsistidas,
+  serviciosCita,
+} from '../../../lib/citas';
+import { consulta, esDuplicado, fila, transaccion } from '../../../lib/db';
+import { entero, fechaHora, texto, textoONulo } from '../../../lib/forms';
+import {
+  buscarRecompensaPorHito,
+  construirResumenTarjeton,
+  contarRecompensasDisponibles,
+  leerVisita,
+  SELLOS_POR_TARJETON,
+  type RecompensaCanjeada,
+  type VisitaDetallada,
+} from '../../../lib/visitas';
+
+export const prerender = false;
+
+const usuario = Astro.locals.usuario!;
+if (!puede(usuario, 'visitas.gestionar')) {
+  return new Response('No tienes permiso para gestionar visitas y sellos.', { status: 403 });
+}
+
+const { fecha: hoy } = ahoraEnMexico();
+let mensaje = '';
+let error = '';
+let abrirModalVisita = false;
+let valoresVisita: Record<string, string> = {};
+let clienteSeleccionadoId = Number(Astro.url.searchParams.get('cliente') ?? 0);
+
+type VistaTab = 'tarjetones' | 'citas' | 'historial';
+const vistaParam = Astro.url.searchParams.get('vista');
+let vistaActiva: VistaTab =
+  vistaParam === 'citas' || vistaParam === 'historial' ? vistaParam : 'tarjetones';
+
+function mensajeDesbloqueo(totalVisitas: number) {
+  const sellos = ((totalVisitas - 1) % SELLOS_POR_TARJETON) + 1;
+  const tarjeton = Math.ceil(totalVisitas / SELLOS_POR_TARJETON);
+  const premio = buscarRecompensaPorHito(sellos);
+  if (premio) {
+    return ` ¡Alcanzó ${sellos}/${SELLOS_POR_TARJETON} huellitas en el Tarjetón #${tarjeton} y desbloqueó: ${premio.titulo}!`;
+  }
+  return ` Ahora lleva ${sellos}/${SELLOS_POR_TARJETON} huellitas en su Tarjetón #${tarjeton}.`;
+}
+
+if (Astro.request.method === 'POST') {
+  const datos = await Astro.request.formData();
+  const accion = texto(datos, 'accion');
+  const vistaPost = texto(datos, 'vista');
+  if (vistaPost === 'citas' || vistaPost === 'historial' || vistaPost === 'tarjetones') {
+    vistaActiva = vistaPost;
+  }
+
+  if (accion === 'confirmar_cita') {
+    const citaId = entero(datos, 'cita_id');
+    if (!Number.isInteger(citaId) || citaId <= 0) {
+      error = 'Cita no válida.';
+    } else {
+      try {
+        const resultado = await transaccion(async (db) => {
+          const { rows: citasRows } = await db.query<{
+            id: number;
+            usuario_id: number;
+            mascota: string;
+            especie: string;
+            servicio: string;
+            notas: string | null;
+            fecha: string;
+          }>(
+            `UPDATE citas
+                SET estado = 'completada'
+              WHERE id = $1 AND estado = 'programada'
+          RETURNING id, usuario_id, mascota, especie, servicio, notas, fecha`,
+            [citaId],
+          );
+          const cita = citasRows[0];
+          if (!cita) return null;
+
+          await db.query(
+            `INSERT INTO visitas (usuario_id, empleado_id, cita_id, mascota, especie, servicio, notas, fecha)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [cita.usuario_id, usuario.id, cita.id, cita.mascota, cita.especie, cita.servicio, cita.notas, cita.fecha],
+          );
+
+          const { rows: cuentaRows } = await db.query<{ total: number; nombre: string }>(
+            `SELECT u.nombre, (SELECT count(*)::int FROM visitas WHERE usuario_id = u.id) AS total
+               FROM usuarios u WHERE u.id = $1`,
+            [cita.usuario_id],
+          );
+
+          return {
+            cita,
+            clienteNombre: cuentaRows[0]?.nombre ?? 'el cliente',
+            totalVisitas: cuentaRows[0]?.total ?? 1,
+          };
+        });
+
+        if (!resultado) {
+          error = 'La cita ya fue completada, cancelada o marcada como inasistencia.';
+        } else {
+          clienteSeleccionadoId = resultado.cita.usuario_id;
+          mensaje = `Visita confirmada para ${resultado.cita.mascota} (${resultado.clienteNombre}). Se selló 1 huellita.${mensajeDesbloqueo(resultado.totalVisitas)}`;
+        }
+      } catch (e) {
+        error = esDuplicado(e)
+          ? 'Esa cita ya tenía una visita registrada anteriormente.'
+          : 'No se pudo confirmar la asistencia de la cita.';
+      }
+    }
+  } else if (accion === 'no_asistio_cita') {
+    const citaId = entero(datos, 'cita_id');
+    vistaActiva = 'citas';
+    if (!Number.isInteger(citaId) || citaId <= 0) {
+      error = 'Cita no válida.';
+    } else {
+      const actualizadas = await consulta<{ id: number; mascota: string; fecha: string; hora: string }>(
+        `UPDATE citas
+            SET estado = 'no_asistio'
+          WHERE id = $1 AND estado = 'programada'
+      RETURNING id, mascota, fecha, hora`,
+        [citaId],
+      );
+      if (actualizadas.length > 0) {
+        const c = actualizadas[0];
+        mensaje = `La cita de ${c.mascota} (${c.fecha} · ${etiquetaHora(c.hora)}) se marcó como "No asistió".`;
+      } else {
+        error = 'No se pudo actualizar la cita (es posible que ya no esté programada).';
+      }
+    }
+  } else if (accion === 'corte_no_asistidas') {
+    vistaActiva = 'citas';
+    const actualizadas = await marcarCitasNoAsistidas(hoy);
+    mensaje =
+      actualizadas.length === 0
+        ? `Corte aplicado (${hoy}): no había citas vencidas o del día pendientes sin confirmar.`
+        : `Corte aplicado (${hoy}): ${actualizadas.length} cita(s) marcadas como "No asistió".`;
+  } else if (accion === 'registrar_visita') {
+    const clienteId = entero(datos, 'usuario_id');
+    const leido = leerVisita(datos);
+    valoresVisita = {
+      usuario_id: texto(datos, 'usuario_id'),
+      mascota: texto(datos, 'mascota'),
+      especie: texto(datos, 'especie'),
+      servicio: texto(datos, 'servicio'),
+      fecha: texto(datos, 'fecha') || hoy,
+      notas: texto(datos, 'notas'),
+    };
+
+    if (!Number.isInteger(clienteId) || clienteId <= 0) {
+      error = 'Selecciona el cliente que asistió a la visita.';
+      abrirModalVisita = true;
+    } else if (leido.error) {
+      error = leido.error;
+      abrirModalVisita = true;
+    } else {
+      const clienteExiste = await fila<{ id: number; nombre: string }>(
+        'SELECT id, nombre FROM usuarios WHERE id = $1 AND activo',
+        [clienteId],
+      );
+      if (!clienteExiste) {
+        error = 'El cliente seleccionado no existe o está inactivo.';
+        abrirModalVisita = true;
+      } else {
+        const v = leido.visita!;
+        await consulta(
+          `INSERT INTO visitas (usuario_id, empleado_id, mascota, especie, servicio, notas, fecha)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [clienteId, usuario.id, v.mascota, v.especie, v.servicio, v.notas, v.fecha],
+        );
+        const conteo = await fila<{ total: number }>(
+          'SELECT count(*)::int AS total FROM visitas WHERE usuario_id = $1',
+          [clienteId],
+        );
+        clienteSeleccionadoId = clienteId;
+        vistaActiva = 'tarjetones';
+        valoresVisita = {};
+        mensaje = `Huellita sellada para ${v.mascota} (${clienteExiste.nombre}).${mensajeDesbloqueo(conteo?.total ?? 1)}`;
+      }
+    }
+  } else if (accion === 'canjear') {
+    const clienteId = entero(datos, 'usuario_id');
+    const tarjetonNum = entero(datos, 'tarjeton_num');
+    const hito = entero(datos, 'hito');
+    const notas = textoONulo(datos, 'notas');
+    const definicion = buscarRecompensaPorHito(hito);
+    vistaActiva = 'tarjetones';
+
+    if (!Number.isInteger(clienteId) || clienteId <= 0 || !Number.isInteger(tarjetonNum) || tarjetonNum < 1 || !definicion) {
+      error = 'Datos de recompensa no válidos.';
+    } else {
+      clienteSeleccionadoId = clienteId;
+      const conteo = await fila<{ total: number; nombre: string }>(
+        `SELECT u.nombre, (SELECT count(*)::int FROM visitas WHERE usuario_id = u.id) AS total
+           FROM usuarios u WHERE u.id = $1`,
+        [clienteId],
+      );
+      const necesarias = (tarjetonNum - 1) * SELLOS_POR_TARJETON + definicion.hito;
+      if (!conteo || conteo.total < necesarias) {
+        error = 'El cliente todavía no cumple las visitas necesarias para este premio.';
+      } else {
+        try {
+          await consulta(
+            `INSERT INTO recompensas_canjeadas (usuario_id, empleado_id, tarjeton_num, hito, recompensa, notas)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [clienteId, usuario.id, tarjetonNum, definicion.hito, definicion.titulo, notas],
+          );
+          mensaje = `Premio "${definicion.titulo}" (Tarjetón #${tarjetonNum}) entregado a ${conteo.nombre}.`;
+        } catch (e) {
+          error = esDuplicado(e)
+            ? 'Esta recompensa ya fue canjeada anteriormente.'
+            : 'No se pudo registrar el canje del premio.';
+        }
+      }
+    }
+  }
+}
+
+interface ClienteResumen {
+  id: number;
+  nombre: string;
+  correo: string;
+  rol: string;
+  total_visitas: number;
+  total_canjes: number;
+}
+
+interface CitaPendiente {
+  id: number;
+  usuario_id: number;
+  cliente_nombre: string;
+  cliente_correo: string;
+  mascota: string;
+  especie: string;
+  servicio: string;
+  notas: string | null;
+  fecha: string;
+  hora: string;
+}
+
+const [clientes, citasPendientes, visitasRecientes, misVisitasRow] = await Promise.all([
+  consulta<ClienteResumen>(
+    `SELECT u.id, u.nombre, u.correo, r.nombre AS rol,
+            (SELECT count(*)::int FROM visitas v WHERE v.usuario_id = u.id) AS total_visitas,
+            (SELECT count(*)::int FROM recompensas_canjeadas rc WHERE rc.usuario_id = u.id) AS total_canjes
+       FROM usuarios u
+       JOIN roles r ON r.id = u.rol_id
+      WHERE u.activo
+      ORDER BY (r.nombre = 'Usuario') DESC, total_visitas DESC, u.nombre`,
+  ),
+  consulta<CitaPendiente>(
+    `SELECT c.id, c.usuario_id, u.nombre AS cliente_nombre, u.correo AS cliente_correo,
+            c.mascota, c.especie, c.servicio, c.notas, c.fecha, c.hora
+       FROM citas c
+       JOIN usuarios u ON u.id = c.usuario_id
+      WHERE c.estado = 'programada'
+      ORDER BY c.fecha ASC, c.hora ASC`,
+  ),
+  consulta<VisitaDetallada>(
+    `SELECT v.id, v.usuario_id, u.nombre AS cliente_nombre, u.correo AS cliente_correo,
+            v.empleado_id, e.nombre AS empleado_nombre, v.cita_id,
+            v.mascota, v.especie, v.servicio, v.notas, v.fecha, v.creado_en
+       FROM visitas v
+       JOIN usuarios u ON u.id = v.usuario_id
+       JOIN usuarios e ON e.id = v.empleado_id
+      ORDER BY v.fecha DESC, v.id DESC
+      LIMIT 40`,
+  ),
+  fila<{ total: number }>('SELECT count(*)::int AS total FROM visitas WHERE empleado_id = $1', [usuario.id]),
+]);
+
+const clienteActual =
+  clientes.find((c) => c.id === clienteSeleccionadoId) ??
+  clientes.find((c) => c.rol === 'Usuario') ??
+  clientes[0] ??
+  null;
+
+const [visitasCliente, canjesCliente] = clienteActual
+  ? await Promise.all([
+      consulta<VisitaDetallada>(
+        `SELECT v.id, v.usuario_id, u.nombre AS cliente_nombre, u.correo AS cliente_correo,
+                v.empleado_id, e.nombre AS empleado_nombre, v.cita_id,
+                v.mascota, v.especie, v.servicio, v.notas, v.fecha, v.creado_en
+           FROM visitas v
+           JOIN usuarios u ON u.id = v.usuario_id
+           JOIN usuarios e ON e.id = v.empleado_id
+          WHERE v.usuario_id = $1
+          ORDER BY v.fecha DESC, v.id DESC`,
+        [clienteActual.id],
+      ),
+      consulta<RecompensaCanjeada>(
+        `SELECT r.id, r.usuario_id, r.empleado_id, e.nombre AS empleado_nombre,
+                r.tarjeton_num, r.hito, r.recompensa, r.notas, r.canjeado_en
+           FROM recompensas_canjeadas r
+           JOIN usuarios e ON e.id = r.empleado_id
+          WHERE r.usuario_id = $1
+          ORDER BY r.canjeado_en DESC`,
+        [clienteActual.id],
+      ),
+    ])
+  : [[], []];
+
+const resumenCliente = clienteActual ? construirResumenTarjeton(visitasCliente, canjesCliente) : null;
+
+const totalVisitasClinica = clientes.reduce((acc, c) => acc + c.total_visitas, 0);
+const totalPremiosListos = clientes.reduce(
+  (acc, c) => acc + contarRecompensasDisponibles(c.total_visitas, c.total_canjes),
+  0,
+);
+const misVisitasAtendidas = misVisitasRow?.total ?? 0;
+const citasHastaHoy = citasPendientes.filter((c) => c.fecha <= hoy).length;
+---
+
+<SistemaLayout title="Visitas y sellos">
+  {mensaje && <p class="sis-alerta sis-alerta-ok" role="status">{mensaje}</p>}
+  {error && !abrirModalVisita && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+
+  <!-- Indicadores compactos + acción principal -->
+  <div class="sellos-top">
+    <div class="sellos-kpis-compactos">
+      <div class="sellos-kpi-pill">
+        <span class="sellos-kpi-val">{totalVisitasClinica}</span>
+        <div>
+          <strong>Visitas selladas</strong>
+          <span>Atendidas por ti: {misVisitasAtendidas}</span>
+        </div>
+      </div>
+      <div class="sellos-kpi-pill">
+        <span class="sellos-kpi-val">{citasPendientes.length}</span>
+        <div>
+          <strong>Citas por confirmar</strong>
+          <span>{citasHastaHoy > 0 ? `${citasHastaHoy} de hoy o anteriores` : 'Sin pendientes hoy'}</span>
+        </div>
+      </div>
+      <div class:list={['sellos-kpi-pill', { 'sellos-kpi-alerta': totalPremiosListos > 0 }]}>
+        <span class="sellos-kpi-val">{totalPremiosListos}</span>
+        <div>
+          <strong>Premios listos</strong>
+          <span>Por canjear en clínica</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sellos-top-acciones">
+      <button
+        type="button"
+        id="btn-abrir-modal-visita"
+        class="vet-btn-primary"
+        data-cliente-id={clienteActual?.id ?? ''}
+      >
+        + Registrar visita (+1 🐾)
+      </button>
+    </div>
+  </div>
+
+  <!-- Sub-pestañas organizadas para evitar pantallas sobrecargadas -->
+  <div class="sellos-subtabs" role="tablist" aria-label="Vistas de visitas y sellos">
+    <button
+      type="button"
+      role="tab"
+      id="tab-tarjetones"
+      aria-controls="panel-tarjetones"
+      aria-selected={vistaActiva === 'tarjetones' ? 'true' : 'false'}
+      class:list={['sellos-subtab', { activo: vistaActiva === 'tarjetones' }]}
+      data-panel="tarjetones"
+    >
+      🐾 Tarjetones de clientes
+      <span class="sellos-subtab-num">{clientes.length}</span>
+    </button>
+
+    <button
+      type="button"
+      role="tab"
+      id="tab-citas"
+      aria-controls="panel-citas"
+      aria-selected={vistaActiva === 'citas' ? 'true' : 'false'}
+      class:list={['sellos-subtab', { activo: vistaActiva === 'citas' }]}
+      data-panel="citas"
+    >
+      📅 Citas por confirmar
+      <span class:list={['sellos-subtab-num', { alerta: citasPendientes.length > 0 }]}>
+        {citasPendientes.length}
+      </span>
+    </button>
+
+    <button
+      type="button"
+      role="tab"
+      id="tab-historial"
+      aria-controls="panel-historial"
+      aria-selected={vistaActiva === 'historial' ? 'true' : 'false'}
+      class:list={['sellos-subtab', { activo: vistaActiva === 'historial' }]}
+      data-panel="historial"
+    >
+      📋 Historial general
+      <span class="sellos-subtab-num">{visitasRecientes.length}</span>
+    </button>
+  </div>
+
+  <!-- PANEL 1: Maestro-Detalle (Lista de clientes a la izquierda + Tarjetón a la derecha) -->
+  <div
+    id="panel-tarjetones"
+    role="tabpanel"
+    aria-labelledby="tab-tarjetones"
+    hidden={vistaActiva !== 'tarjetones'}
+  >
+    <div class="sellos-workspace">
+      <aside class="sis-card sellos-sidebar" aria-label="Lista de clientes">
+        <div class="sellos-sidebar-head">
+          <h2>Clientes</h2>
+          <input
+            type="search"
+            id="filtro-clientes-sellos"
+            class="sellos-buscador-input"
+            placeholder="Buscar por nombre o correo..."
+            aria-label="Filtrar lista de clientes"
+          />
+        </div>
+
+        <ul class="sellos-clientes-lista" id="lista-clientes-sellos">
+          {clientes.map((cl) => {
+            const disponibles = contarRecompensasDisponibles(cl.total_visitas, cl.total_canjes);
+            const sellos = cl.total_visitas === 0 ? 0 : ((cl.total_visitas - 1) % SELLOS_POR_TARJETON) + 1;
+            const activo = clienteActual?.id === cl.id;
+            return (
+              <li data-filtro={`${cl.nombre} ${cl.correo}`.toLowerCase()}>
+                <a
+                  href={`/sistema/tarjetones?vista=tarjetones&cliente=${cl.id}`}
+                  class:list={['sellos-cliente-item', { activo }]}
+                  aria-current={activo ? 'true' : undefined}
+                >
+                  <div class="sellos-cliente-texto">
+                    <strong>{cl.nombre}</strong>
+                    <span>{cl.correo}</span>
+                  </div>
+                  <div class="sellos-cliente-meta">
+                    <span class="sellos-pill-huella">{sellos}/{SELLOS_POR_TARJETON} 🐾</span>
+                    {disponibles > 0 && (
+                      <span class="sellos-pill-premio" title={`${disponibles} premio(s) listo(s) para canjear`}>
+                        🎁 {disponibles}
+                      </span>
+                    )}
+                  </div>
+                </a>
+              </li>
+            );
+          })}
+          {clientes.length === 0 && <li class="sis-muted">No hay clientes activos registrados.</li>}
+        </ul>
+      </aside>
+
+      <div class="sellos-detalle">
+        {clienteActual && resumenCliente ? (
+          <>
+            <div class="sellos-detalle-barra">
+              <div>
+                <h2 style="margin: 0;">{clienteActual.nombre}</h2>
+                <p class="sis-muted sis-texto-chico">
+                  {clienteActual.correo} · {clienteActual.total_visitas} visita(s) acumuladas · {clienteActual.total_canjes} premio(s) canjeados
+                </p>
+              </div>
+              <button
+                type="button"
+                class="sis-btn-sec btn-sellar-cliente"
+                data-cliente-id={clienteActual.id}
+              >
+                + Sellar visita a {clienteActual.nombre.split(' ')[0]}
+              </button>
+            </div>
+
+            <TarjetonHuellitas
+              clienteId={clienteActual.id}
+              clienteNombre={clienteActual.nombre}
+              clienteCorreo={clienteActual.correo}
+              resumen={resumenCliente}
+              modoEmpleado={true}
+            />
+
+            <div class="sis-grid">
+              <div class="sis-card">
+                <h2>Visitas de {clienteActual.nombre}</h2>
+                <div class="sis-tabla-wrap">
+                  <table class="sis-tabla">
+                    <thead>
+                      <tr>
+                        <th scope="col">Fecha</th>
+                        <th scope="col">Mascota</th>
+                        <th scope="col">Servicio</th>
+                        <th scope="col">Atendió</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visitasCliente.map((v) => (
+                        <tr>
+                          <td>{v.fecha}</td>
+                          <td>
+                            {v.mascota} <span class="sis-badge sis-badge-ok">{v.especie}</span>
+                          </td>
+                          <td>
+                            {v.servicio}
+                            {v.notas && <div class="sis-muted sis-texto-chico">{v.notas}</div>}
+                          </td>
+                          <td>{v.empleado_nombre}</td>
+                        </tr>
+                      ))}
+                      {visitasCliente.length === 0 && (
+                        <tr>
+                          <td colspan="4" class="sis-muted">Aún no tiene visitas selladas.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="sis-card">
+                <h2>Premios canjeados</h2>
+                <div class="sis-tabla-wrap">
+                  <table class="sis-tabla">
+                    <thead>
+                      <tr>
+                        <th scope="col">Premio</th>
+                        <th scope="col">Tarjetón</th>
+                        <th scope="col">Fecha</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {canjesCliente.map((c) => (
+                        <tr>
+                          <td>
+                            <strong>{c.recompensa}</strong>
+                            <div class="sis-muted sis-texto-chico">Entregó: {c.empleado_nombre}</div>
+                          </td>
+                          <td>#{c.tarjeton_num} ({c.hito} 🐾)</td>
+                          <td>{fechaHora(c.canjeado_en)}</td>
+                        </tr>
+                      ))}
+                      {canjesCliente.length === 0 && (
+                        <tr>
+                          <td colspan="3" class="sis-muted">Todavía no ha canjeado premios.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div class="sis-card">
+            <p class="sis-muted">Selecciona un cliente de la lista para ver su tarjetón de huellitas.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL 2: Citas programadas por confirmar + corte automático 7:00 p. m. -->
+  <div
+    id="panel-citas"
+    role="tabpanel"
+    aria-labelledby="tab-citas"
+    hidden={vistaActiva !== 'citas'}
+  >
+    <div class="sis-card">
+      <div class="sis-citas-encabezado">
+        <div>
+          <h2>Citas programadas por atender</h2>
+          <p class="sis-muted">
+            Confirma la visita cuando llegue el cliente para sellar <strong>+1 huellita</strong>. Todos los días a las
+            <strong>7:00 p. m.</strong> el sistema marca automáticamente como <em>No asistió</em> las citas del día sin confirmar.
+          </p>
+        </div>
+
+        <div class="sis-inline">
+          <form method="post" class="sis-inline" id="form-corte-inasistencias">
+            <input type="hidden" name="accion" value="corte_no_asistidas" />
+            <input type="hidden" name="vista" value="citas" />
+            <button type="submit" class="sis-btn-sec">Cerrar día (marcar inasistencias)</button>
+          </form>
+          {puede(usuario, 'citas.administrar') && (
+            <a href="/sistema/citas" class="sis-btn-sec sis-btn-link">Ver todas las citas</a>
+          )}
+        </div>
+      </div>
+
+      <div class="sis-tabla-wrap">
+        <table class="sis-tabla">
+          <thead>
+            <tr>
+              <th scope="col">Folio</th>
+              <th scope="col">Cliente</th>
+              <th scope="col">Mascota</th>
+              <th scope="col">Servicio</th>
+              <th scope="col">Fecha y hora</th>
+              <th scope="col">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {citasPendientes.map((c) => (
+              <tr>
+                <td><strong>PK-{String(c.id).padStart(4, '0')}</strong></td>
+                <td>
+                  <a href={`/sistema/tarjetones?vista=tarjetones&cliente=${c.usuario_id}`}>{c.cliente_nombre}</a>
+                  <div class="sis-muted sis-texto-chico">{c.cliente_correo}</div>
+                </td>
+                <td>
+                  {c.mascota} <span class="sis-badge sis-badge-ok">{c.especie}</span>
+                </td>
+                <td>
+                  {c.servicio}
+                  {c.notas && <div class="sis-muted sis-texto-chico">{c.notas}</div>}
+                </td>
+                <td>
+                  {c.fecha} · {etiquetaHora(c.hora)}
+                  {c.fecha < hoy && <span class="sis-badge sis-badge-aviso">Pasada</span>}
+                </td>
+                <td>
+                  <div class="sis-inline">
+                    <form
+                      method="post"
+                      class="sis-inline form-confirmar-visita"
+                      data-mascota={c.mascota}
+                      data-cliente={c.cliente_nombre}
+                    >
+                      <input type="hidden" name="accion" value="confirmar_cita" />
+                      <input type="hidden" name="vista" value="citas" />
+                      <input type="hidden" name="cita_id" value={c.id} />
+                      <button type="submit" class="vet-btn-primary emp-btn-chico">Asistió (+1 🐾)</button>
+                    </form>
+
+                    <form
+                      method="post"
+                      class="sis-inline form-no-asistio"
+                      data-mascota={c.mascota}
+                    >
+                      <input type="hidden" name="accion" value="no_asistio_cita" />
+                      <input type="hidden" name="vista" value="citas" />
+                      <input type="hidden" name="cita_id" value={c.id} />
+                      <button type="submit" class="sis-btn-sec emp-btn-chico sis-btn-aviso">No asistió</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {citasPendientes.length === 0 && (
+              <tr>
+                <td colspan="6" class="sis-muted">
+                  No hay citas programadas pendientes por confirmar.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL 3: Historial general reciente -->
+  <div
+    id="panel-historial"
+    role="tabpanel"
+    aria-labelledby="tab-historial"
+    hidden={vistaActiva !== 'historial'}
+  >
+    <div class="sis-card">
+      <h2>Historial general de visitas recientes</h2>
+      <div class="sis-tabla-wrap">
+        <table class="sis-tabla">
+          <thead>
+            <tr>
+              <th scope="col">Fecha</th>
+              <th scope="col">Cliente</th>
+              <th scope="col">Mascota</th>
+              <th scope="col">Servicio</th>
+              <th scope="col">Atendido por</th>
+              <th scope="col">Tarjetón</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visitasRecientes.map((v) => (
+              <tr>
+                <td>
+                  {v.fecha}
+                  <div class="sis-muted sis-texto-chico">{formatearFechaCita(v.fecha)}</div>
+                </td>
+                <td>
+                  {v.cliente_nombre}
+                  <div class="sis-muted sis-texto-chico">{v.cliente_correo}</div>
+                </td>
+                <td>
+                  {v.mascota} <span class="sis-badge sis-badge-ok">{v.especie}</span>
+                </td>
+                <td>
+                  {v.servicio}
+                  {v.notas && <div class="sis-muted sis-texto-chico">{v.notas}</div>}
+                </td>
+                <td>{v.empleado_nombre}</td>
+                <td>
+                  <a href={`/sistema/tarjetones?vista=tarjetones&cliente=${v.usuario_id}`}>Ver tarjetón →</a>
+                </td>
+              </tr>
+            ))}
+            {visitasRecientes.length === 0 && (
+              <tr>
+                <td colspan="6" class="sis-muted">Aún no se han registrado visitas.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal para registrar visita directa y sellar huellita -->
+  <dialog id="modal-registrar-visita" class="sis-modal" data-abrir={abrirModalVisita ? 'true' : 'false'}>
+    <div class="sis-modal-contenido">
+      <div class="sis-modal-head">
+        <h2>Registrar visita y sellar huellita</h2>
+        <button type="button" id="btn-cerrar-modal-visita" class="sis-btn-sec" aria-label="Cerrar ventana">✕</button>
+      </div>
+
+      {error && abrirModalVisita && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+
+      <form method="post" class="sis-form" id="form-registrar-visita">
+        <input type="hidden" name="accion" value="registrar_visita" />
+        <input type="hidden" name="vista" value="tarjetones" />
+
+        <label>
+          Cliente
+          <select name="usuario_id" id="modal-visita-cliente" required>
+            <option value="">Selecciona un cliente...</option>
+            {clientes.map((cl) => {
+              const seleccionado = valoresVisita.usuario_id
+                ? String(cl.id) === valoresVisita.usuario_id
+                : clienteActual?.id === cl.id;
+              return (
+                <option value={cl.id} selected={seleccionado}>
+                  {cl.nombre} ({cl.correo}) — {cl.rol}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+
+        <div class="sis-form-grid">
+          <label>
+            Nombre de la mascota
+            <input name="mascota" required maxlength="60" value={valoresVisita.mascota ?? ''} placeholder="Ej. Max, Luna..." />
+          </label>
+
+          <label>
+            Especie
+            <select name="especie" required>
+              {especiesCita.map((esp) => (
+                <option value={esp} selected={valoresVisita.especie === esp}>{esp}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div class="sis-form-grid">
+          <label>
+            Servicio realizado
+            <select name="servicio" required>
+              {serviciosCita.map((srv) => (
+                <option value={srv} selected={valoresVisita.servicio === srv}>{srv}</option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            Fecha de la visita
+            <input type="date" name="fecha" required value={valoresVisita.fecha || hoy} />
+          </label>
+        </div>
+
+        <label>
+          Notas de la atención (opcional)
+          <textarea name="notas" rows="2" maxlength="250" placeholder="Ej. Vacuna anual o baño antipulgas">{valoresVisita.notas ?? ''}</textarea>
+        </label>
+
+        <div class="sis-modal-botones">
+          <button type="submit" class="vet-btn-primary">Sellar visita (+1 🐾)</button>
+          <button type="button" id="btn-cancelar-modal-visita" class="sis-btn-sec">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+</SistemaLayout>
+
+<script>
+  // Cambio instantáneo entre las 3 sub-pestañas
+  const botonesTab = document.querySelectorAll<HTMLButtonElement>('.sellos-subtab');
+  const paneles: Record<string, HTMLElement | null> = {
+    tarjetones: document.getElementById('panel-tarjetones'),
+    citas: document.getElementById('panel-citas'),
+    historial: document.getElementById('panel-historial'),
+  };
+
+  botonesTab.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const destino = btn.dataset.panel ?? 'tarjetones';
+      botonesTab.forEach((b) => {
+        const esEste = b === btn;
+        b.classList.toggle('activo', esEste);
+        b.setAttribute('aria-selected', esEste ? 'true' : 'false');
+      });
+      Object.entries(paneles).forEach(([clave, panel]) => {
+        if (panel) panel.hidden = clave !== destino;
+      });
+      const url = new URL(window.location.href);
+      url.searchParams.set('vista', destino);
+      window.history.replaceState({}, '', url);
+    });
+  });
+
+  // Buscador instantáneo de clientes en el panel lateral
+  const inputFiltro = document.getElementById('filtro-clientes-sellos') as HTMLInputElement | null;
+  const itemsClientes = document.querySelectorAll<HTMLLIElement>('#lista-clientes-sellos > li[data-filtro]');
+  inputFiltro?.addEventListener('input', () => {
+    const q = inputFiltro.value.trim().toLowerCase();
+    itemsClientes.forEach((li) => {
+      li.hidden = Boolean(q && !(li.dataset.filtro ?? '').includes(q));
+    });
+  });
+
+  // Modal para registrar visita directa
+  const modalVisita = document.getElementById('modal-registrar-visita') as HTMLDialogElement | null;
+  const selectModalCliente = document.getElementById('modal-visita-cliente') as HTMLSelectElement | null;
+
+  function abrirModalConCliente(clienteId?: string) {
+    if (selectModalCliente && clienteId) selectModalCliente.value = clienteId;
+    modalVisita?.showModal();
+  }
+
+  document.getElementById('btn-abrir-modal-visita')?.addEventListener('click', (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    abrirModalConCliente(btn.dataset.clienteId);
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-sellar-cliente').forEach((btn) => {
+    btn.addEventListener('click', () => abrirModalConCliente(btn.dataset.clienteId));
+  });
+
+  document.getElementById('btn-cerrar-modal-visita')?.addEventListener('click', () => modalVisita?.close());
+  document.getElementById('btn-cancelar-modal-visita')?.addEventListener('click', () => modalVisita?.close());
+  modalVisita?.addEventListener('click', (e) => {
+    if (e.target === modalVisita) modalVisita.close();
+  });
+
+  if (modalVisita?.dataset.abrir === 'true') {
+    modalVisita.showModal();
+  }
+
+  // Confirmaciones de acciones
+  document.querySelectorAll<HTMLFormElement>('.form-confirmar-visita').forEach((form) => {
+    form.addEventListener('submit', (e) => {
+      const mascota = form.dataset.mascota ?? 'esta mascota';
+      const cliente = form.dataset.cliente ?? 'el cliente';
+      if (!confirm(`¿Confirmar visita de ${mascota} (${cliente}) y sellar 1 huellita?`)) {
+        e.preventDefault();
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLFormElement>('.form-no-asistio').forEach((form) => {
+    form.addEventListener('submit', (e) => {
+      const mascota = form.dataset.mascota ?? 'esta mascota';
+      if (!confirm(`¿Marcar la cita de ${mascota} como "No asistió"?`)) {
+        e.preventDefault();
+      }
+    });
+  });
+
+  document.getElementById('form-corte-inasistencias')?.addEventListener('submit', (e) => {
+    if (!confirm('¿Marcar como "No asistió" todas las citas de hoy (y anteriores) que siguen sin confirmar?')) {
+      e.preventDefault();
+    }
+  });
+
+  document.querySelectorAll<HTMLFormElement>('.form-canjear-recompensa').forEach((form) => {
+    form.addEventListener('submit', (e) => {
+      const premio = form.dataset.premio ?? 'esta recompensa';
+      if (!confirm(`¿Confirmar entrega y canje del premio "${premio}"?`)) {
+        e.preventDefault();
+      }
+    });
+  });
+</script>

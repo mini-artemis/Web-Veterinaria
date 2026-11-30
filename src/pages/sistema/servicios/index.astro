@@ -1,0 +1,393 @@
+---
+import SistemaLayout from '../../../layouts/SistemaLayout.astro';
+import { puede } from '../../../lib/auth';
+import { consulta, esDuplicado } from '../../../lib/db';
+import { entero, pesos, texto } from '../../../lib/forms';
+import {
+  CATEGORIAS_SERVICIO,
+  formatearDuracion,
+  ICONOS_SERVICIO,
+  leerServicio,
+  type Servicio,
+} from '../../../lib/servicios';
+
+export const prerender = false;
+
+const usuario = Astro.locals.usuario!;
+if (!puede(usuario, 'servicios.ver')) {
+  return new Response('No tienes permiso para ver los servicios.', { status: 403 });
+}
+const puedeAdministrar = puede(usuario, 'servicios.administrar');
+
+let mensaje = '';
+let error = '';
+let abrirModal: 'crear' | 'editar' | '' = '';
+let valoresForm: Record<string, string> = {};
+
+if (Astro.request.method === 'POST') {
+  if (!puedeAdministrar) {
+    return new Response('No tienes permiso para administrar servicios.', { status: 403 });
+  }
+  const datos = await Astro.request.formData();
+  const accion = texto(datos, 'accion');
+
+  if (accion === 'crear' || accion === 'editar') {
+    const id = entero(datos, 'id');
+    const leido = leerServicio(datos);
+    valoresForm = {
+      id: texto(datos, 'id'),
+      codigo: texto(datos, 'codigo'),
+      nombre: texto(datos, 'nombre'),
+      categoria: texto(datos, 'categoria'),
+      icono: texto(datos, 'icono') || '🩺',
+      descripcion: texto(datos, 'descripcion'),
+      especies: texto(datos, 'especies') || 'Perros y gatos',
+      precio: texto(datos, 'precio'),
+      duracion_min: texto(datos, 'duracion_min'),
+    };
+
+    if (leido.error) {
+      error = leido.error;
+      abrirModal = accion;
+    } else {
+      const s = leido.servicio!;
+      try {
+        if (accion === 'crear') {
+          await consulta(
+            `INSERT INTO servicios (codigo, nombre, categoria, icono, descripcion, especies, duracion_min, precio)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [s.codigo, s.nombre, s.categoria, s.icono, s.descripcion, s.especies, s.duracion_min, s.precio],
+          );
+          mensaje = `Servicio "${s.nombre}" (${s.codigo}) creado correctamente.`;
+          valoresForm = {};
+        } else if (!Number.isInteger(id) || id <= 0) {
+          error = 'Servicio no válido.';
+        } else {
+          await consulta(
+            `UPDATE servicios
+                SET codigo = $1, nombre = $2, categoria = $3, icono = $4, descripcion = $5,
+                    especies = $6, duracion_min = $7, precio = $8, actualizado_en = now()
+              WHERE id = $9`,
+            [s.codigo, s.nombre, s.categoria, s.icono, s.descripcion, s.especies, s.duracion_min, s.precio, id],
+          );
+          mensaje = `Servicio "${s.nombre}" actualizado.`;
+          valoresForm = {};
+        }
+      } catch (err) {
+        abrirModal = accion;
+        error = esDuplicado(err)
+          ? 'Ya existe un servicio con ese código.'
+          : 'No se pudo guardar el servicio.';
+      }
+    }
+  } else if (accion === 'estado') {
+    const id = entero(datos, 'id');
+    if (Number.isInteger(id) && id > 0) {
+      await consulta('UPDATE servicios SET activo = NOT activo, actualizado_en = now() WHERE id = $1', [id]);
+      mensaje = 'Estado del servicio actualizado.';
+    }
+  }
+}
+
+const q = (Astro.url.searchParams.get('q') ?? '').trim();
+const categoriaFiltro = (Astro.url.searchParams.get('categoria') ?? '').trim();
+const verInactivos = Astro.url.searchParams.get('inactivos') === '1';
+
+const todosServicios = await consulta<Servicio>('SELECT * FROM servicios ORDER BY activo DESC, codigo ASC');
+const activos = todosServicios.filter((s) => s.activo);
+const precioPromedio = activos.length > 0 ? activos.reduce((acc, s) => acc + s.precio, 0) / activos.length : 0;
+const categoriasUnicas = Array.from(new Set([...CATEGORIAS_SERVICIO, ...todosServicios.map((s) => s.categoria)]));
+
+const filtrados = todosServicios.filter((s) => {
+  if (!verInactivos && !s.activo) return false;
+  if (categoriaFiltro && s.categoria !== categoriaFiltro) return false;
+  if (q) {
+    const aguja = q.toLowerCase();
+    const coincide =
+      s.nombre.toLowerCase().includes(aguja) ||
+      s.codigo.toLowerCase().includes(aguja) ||
+      s.categoria.toLowerCase().includes(aguja) ||
+      s.especies.toLowerCase().includes(aguja) ||
+      s.descripcion.toLowerCase().includes(aguja);
+    if (!coincide) return false;
+  }
+  return true;
+});
+
+const codigoSugerido = `SRV-${String(todosServicios.length + 1).padStart(3, '0')}`;
+---
+
+<SistemaLayout title="Servicios veterinarios">
+  {mensaje && <p class="sis-alerta sis-alerta-ok" role="status">{mensaje}</p>}
+  {error && !abrirModal && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+
+  <!-- Indicadores -->
+  <div class="emp-kpis">
+    <div class="sis-card emp-kpi">
+      <span class="emp-kpi-num">{activos.length}</span>
+      <span class="emp-kpi-label">Servicios activos</span>
+      <span class="sis-muted sis-texto-chico">Total en catálogo: {todosServicios.length}</span>
+    </div>
+    <div class="sis-card emp-kpi">
+      <span class="emp-kpi-num">{new Set(activos.map((s) => s.categoria)).size}</span>
+      <span class="emp-kpi-label">Categorías</span>
+      <span class="sis-muted sis-texto-chico">Consultas, Cirugía, Laboratorio, Estética...</span>
+    </div>
+    <div class="sis-card emp-kpi">
+      <span class="emp-kpi-num">{pesos(precioPromedio)}</span>
+      <span class="emp-kpi-label">Precio promedio</span>
+      <span class="sis-muted sis-texto-chico">Sobre los servicios activos</span>
+    </div>
+  </div>
+
+  <!-- Filtros y botón de alta -->
+  <div class="sis-acciones">
+    <form method="get" class="sis-filtros">
+      <label>
+        Buscar servicio
+        <input type="search" name="q" value={q} placeholder="Nombre, código, especie..." />
+      </label>
+      <label>
+        Categoría
+        <select name="categoria">
+          <option value="">Todas las categorías</option>
+          {categoriasUnicas.map((cat) => <option value={cat} selected={cat === categoriaFiltro}>{cat}</option>)}
+        </select>
+      </label>
+      <label class="sis-check">
+        <input type="checkbox" name="inactivos" value="1" checked={verInactivos} />
+        Ver inactivos
+      </label>
+      <button type="submit" class="sis-btn-sec">Filtrar</button>
+      {(q || categoriaFiltro || verInactivos) && <a href="/sistema/servicios" class="sis-btn-sec sis-btn-link">Limpiar</a>}
+    </form>
+
+    {puedeAdministrar && (
+      <button type="button" id="btn-nuevo-servicio" class="vet-btn-primary">
+        + Nuevo servicio
+      </button>
+    )}
+  </div>
+
+  <!-- Tabla de servicios -->
+  <div class="sis-card">
+    <div class="sis-citas-encabezado">
+      <div>
+        <h2>Catálogo de servicios de Puppy and Kitty</h2>
+        <p class="sis-muted">
+          Mostrando {filtrados.length} de {todosServicios.length} servicio(s).
+        </p>
+      </div>
+    </div>
+
+    <div class="sis-tabla-wrap">
+      <table class="sis-tabla">
+        <thead>
+          <tr>
+            <th scope="col">Código</th>
+            <th scope="col">Servicio</th>
+            <th scope="col">Categoría</th>
+            <th scope="col">Especies</th>
+            <th scope="col">Duración</th>
+            <th scope="col">Precio</th>
+            <th scope="col">Estado</th>
+            {puedeAdministrar && <th scope="col">Acciones</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {filtrados.map((s) => (
+            <tr class:list={{ 'sis-inactivo': !s.activo }}>
+              <td><span class="trab-codigo">{s.codigo}</span></td>
+              <td>
+                <strong>{s.icono} {s.nombre}</strong>
+                <div class="sis-muted sis-texto-chico">{s.descripcion}</div>
+              </td>
+              <td><span class="sis-badge sis-badge-ok">{s.categoria}</span></td>
+              <td>{s.especies}</td>
+              <td>{formatearDuracion(s.duracion_min)}</td>
+              <td><strong>{pesos(s.precio)}</strong></td>
+              <td>
+                <span class:list={['sis-badge', s.activo ? 'sis-badge-completada' : 'sis-badge-alerta']}>
+                  {s.activo ? 'Activo' : 'Inactivo'}
+                </span>
+              </td>
+              {puedeAdministrar && (
+                <td>
+                  <div class="sis-inline">
+                    <button
+                      type="button"
+                      class="sis-btn-sec emp-btn-chico btn-editar-servicio"
+                      data-id={s.id}
+                      data-codigo={s.codigo}
+                      data-nombre={s.nombre}
+                      data-categoria={s.categoria}
+                      data-icono={s.icono}
+                      data-descripcion={s.descripcion}
+                      data-especies={s.especies}
+                      data-precio={s.precio}
+                      data-duracion={s.duracion_min}
+                    >
+                      Editar
+                    </button>
+                    <form method="post" class="sis-inline">
+                      <input type="hidden" name="accion" value="estado" />
+                      <input type="hidden" name="id" value={s.id} />
+                      <button
+                        type="submit"
+                        class:list={['sis-btn-sec emp-btn-chico', { 'sis-btn-peligro': s.activo }]}
+                      >
+                        {s.activo ? 'Desactivar' : 'Activar'}
+                      </button>
+                    </form>
+                  </div>
+                </td>
+              )}
+            </tr>
+          ))}
+          {filtrados.length === 0 && (
+            <tr>
+              <td colspan={puedeAdministrar ? 8 : 7} class="sis-muted">
+                No se encontraron servicios con los filtros seleccionados.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal para crear o editar servicio -->
+  {puedeAdministrar && (
+    <dialog
+      id="modal-servicio"
+      class="sis-modal"
+      data-abrir={abrirModal}
+      data-codigo-sugerido={codigoSugerido}
+    >
+      <div class="sis-modal-contenido">
+        <div class="sis-modal-head">
+          <h2 id="modal-servicio-titulo">
+            {abrirModal === 'editar' ? 'Editar servicio' : 'Registrar nuevo servicio'}
+          </h2>
+          <button type="button" id="btn-cerrar-modal-srv" class="sis-btn-sec" aria-label="Cerrar ventana">✕</button>
+        </div>
+
+        {error && abrirModal && <p class="sis-alerta sis-alerta-error" role="alert">{error}</p>}
+
+        <form method="post" class="sis-form" id="form-servicio">
+          <input type="hidden" name="accion" id="srv-accion" value={abrirModal || 'crear'} />
+          <input type="hidden" name="id" id="srv-id" value={valoresForm.id ?? ''} />
+
+          <div class="sis-form-grid">
+            <label>
+              Código
+              <input name="codigo" id="srv-codigo" required maxlength="20" value={valoresForm.codigo || codigoSugerido} placeholder="SRV-025" />
+            </label>
+            <label>
+              Icono
+              <select name="icono" id="srv-icono">
+                {ICONOS_SERVICIO.map((ic) => (
+                  <option value={ic} selected={valoresForm.icono === ic}>{ic}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <label>
+            Nombre del servicio
+            <input name="nombre" id="srv-nombre" required maxlength="120" value={valoresForm.nombre ?? ''} placeholder="Ej. Limpieza dental ultrasónica" />
+          </label>
+
+          <div class="sis-form-grid">
+            <label>
+              Categoría
+              <select name="categoria" id="srv-categoria" required>
+                {categoriasUnicas.map((cat) => (
+                  <option value={cat} selected={valoresForm.categoria === cat}>{cat}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Especies
+              <input name="especies" id="srv-especies" required maxlength="80" value={valoresForm.especies || 'Perros y gatos'} placeholder="Perros y gatos" />
+            </label>
+          </div>
+
+          <div class="sis-form-grid">
+            <label>
+              Precio (MXN)
+              <input type="number" name="precio" id="srv-precio" required min="0" step="0.01" value={valoresForm.precio ?? ''} placeholder="350.00" />
+            </label>
+            <label>
+              Duración estimada (minutos)
+              <input type="number" name="duracion_min" id="srv-duracion" required min="5" step="5" value={valoresForm.duracion_min || '30'} />
+            </label>
+          </div>
+
+          <label>
+            Descripción
+            <textarea name="descripcion" id="srv-descripcion" required rows="3" maxlength="400" placeholder="Detalle completo del servicio veterinario">{valoresForm.descripcion ?? ''}</textarea>
+          </label>
+
+          <div class="sis-modal-botones">
+            <button type="submit" class="vet-btn-primary">Guardar servicio</button>
+            <button type="button" id="btn-cancelar-modal-srv" class="sis-btn-sec">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+  )}
+</SistemaLayout>
+
+<script>
+  const modalSrv = document.getElementById('modal-servicio') as HTMLDialogElement | null;
+  const tituloSrv = document.getElementById('modal-servicio-titulo');
+  const setVal = (id: string, val: string) => {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+    if (el) el.value = val;
+  };
+
+  document.getElementById('btn-nuevo-servicio')?.addEventListener('click', () => {
+    if (!modalSrv) return;
+    if (tituloSrv) tituloSrv.textContent = 'Registrar nuevo servicio';
+    setVal('srv-accion', 'crear');
+    setVal('srv-id', '');
+    setVal('srv-codigo', modalSrv.dataset.codigoSugerido ?? '');
+    setVal('srv-icono', '🩺');
+    setVal('srv-nombre', '');
+    setVal('srv-categoria', 'Consultas y Prevención');
+    setVal('srv-especies', 'Perros y gatos');
+    setVal('srv-precio', '');
+    setVal('srv-duracion', '30');
+    setVal('srv-descripcion', '');
+    modalSrv.showModal();
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-editar-servicio').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!modalSrv) return;
+      if (tituloSrv) tituloSrv.textContent = `Editar servicio: ${btn.dataset.nombre ?? ''}`;
+      setVal('srv-accion', 'editar');
+      setVal('srv-id', btn.dataset.id ?? '');
+      setVal('srv-codigo', btn.dataset.codigo ?? '');
+      setVal('srv-icono', btn.dataset.icono ?? '🩺');
+      setVal('srv-nombre', btn.dataset.nombre ?? '');
+      setVal('srv-categoria', btn.dataset.categoria ?? 'Consultas y Prevención');
+      setVal('srv-especies', btn.dataset.especies ?? 'Perros y gatos');
+      setVal('srv-precio', btn.dataset.precio ?? '');
+      setVal('srv-duracion', btn.dataset.duracion ?? '30');
+      setVal('srv-descripcion', btn.dataset.descripcion ?? '');
+      modalSrv.showModal();
+    });
+  });
+
+  document.getElementById('btn-cerrar-modal-srv')?.addEventListener('click', () => modalSrv?.close());
+  document.getElementById('btn-cancelar-modal-srv')?.addEventListener('click', () => modalSrv?.close());
+  modalSrv?.addEventListener('click', (e) => {
+    if (e.target === modalSrv) modalSrv.close();
+  });
+
+  if (modalSrv?.dataset.abrir) {
+    modalSrv.showModal();
+  }
+</script>

@@ -20,6 +20,11 @@ export default defineConfig({
         access: "public",
         default: "MX",
       }),
+      CRON_SECRET: envField.string({
+        context: "server",
+        access: "secret",
+        optional: true,
+      }),
     },
   },
   build: {

@@ -14,34 +14,61 @@ const esUsuario = usuario.rol === 'Usuario';
 // Pestañas del sistema; cada una aparece solo si el rol tiene el permiso
 const pestanas = esUsuario
   ? [
-      { href: '/sistema', texto: 'Inicio', visible: true },
-      { href: '/sistema/citas', texto: 'Citas', visible: true },
+      { href: '/sistema', icono: '🏠', texto: 'Inicio', visible: true },
+      { href: '/sistema/citas', icono: '📅', texto: 'Citas', visible: true },
+      { href: '/sistema/visitas', icono: '🐾', texto: 'Mi tarjetón', visible: true },
     ]
   : [
-      { href: '/sistema', texto: 'Mi perfil', visible: true },
-      { href: '/sistema/inventario', texto: 'Inventario', visible: puede(usuario, 'inventario.ver') },
-      { href: '/sistema/proveedores', texto: 'Proveedores', visible: puede(usuario, 'inventario.ver') },
-      { href: '/sistema/usuarios', texto: 'Usuarios', visible: puede(usuario, 'usuarios.administrar') },
-      { href: '/sistema/citas', texto: 'Citas', visible: puede(usuario, 'citas.administrar') },
+      { href: '/sistema', icono: '👤', texto: 'Mi perfil', visible: true },
+      { href: '/sistema/servicios', icono: '🩺', texto: 'Servicios', visible: puede(usuario, 'servicios.ver') },
+      { href: '/sistema/empleados', icono: '👥', texto: 'Empleados', visible: puede(usuario, 'empleados.ver') },
+      { href: '/sistema/tarjetones', icono: '🐾', texto: 'Visitas y sellos', visible: puede(usuario, 'visitas.gestionar') },
+      { href: '/sistema/inventario', icono: '📦', texto: 'Inventario', visible: puede(usuario, 'inventario.ver') },
+      { href: '/sistema/proveedores', icono: '🚚', texto: 'Proveedores', visible: puede(usuario, 'inventario.ver') },
+      { href: '/sistema/usuarios', icono: '🔐', texto: 'Usuarios', visible: puede(usuario, 'usuarios.administrar') },
+      { href: '/sistema/citas', icono: '📅', texto: 'Citas', visible: puede(usuario, 'citas.administrar') },
     ].filter((p) => p.visible);
+
+const partesNombre = usuario.nombre.trim().split(/\s+/).filter(Boolean);
+const inicialesUsuario =
+  partesNombre.length >= 2
+    ? (partesNombre[0][0] + partesNombre[partesNombre.length - 1][0]).toUpperCase()
+    : usuario.nombre.slice(0, 2).toUpperCase();
 
 const activa = (href: string) => (href === '/sistema' ? path === href : path.startsWith(href));
 ---
 
 <Layout title={`${title} | Sistema Puppy and Kitty`} description="Sistema interno de la clínica Puppy and Kitty.">
-  <section class="vet-section">
+  <section class="vet-section sis-section">
     <div class="vet-section-inner">
-      <div class="sis-barra">
-        <nav class="sis-tabs" aria-label="Secciones del sistema">
-          {pestanas.map((p) => <a href={p.href} aria-current={activa(p.href) ? 'page' : undefined}>{p.texto}</a>)}
-        </nav>
-        <div class="sis-sesion">
-          <span>{usuario.nombre} · <strong>{usuario.rol}</strong></span>
-          <form method="post" action="/logout">
-            <button type="submit" class="sis-btn-sec">Cerrar sesión</button>
+      <header class="sis-shell-header">
+        <div class="sis-perfil-bar">
+          <div class="sis-perfil-identidad">
+            <span class="sis-perfil-avatar" aria-hidden="true">{inicialesUsuario}</span>
+            <div class="sis-perfil-info">
+              <div class="sis-perfil-linea">
+                <strong class="sis-perfil-nombre">{usuario.nombre}</strong>
+                <span class="sis-rol-pill">{usuario.rol}</span>
+              </div>
+              <span class="sis-perfil-correo">{usuario.correo}</span>
+            </div>
+          </div>
+
+          <form method="post" action="/logout" class="sis-perfil-salir">
+            <button type="submit" class="sis-btn-sec sis-btn-salir">Cerrar sesión</button>
           </form>
         </div>
-      </div>
+
+        <nav class="sis-tabs" aria-label="Secciones del sistema">
+          {pestanas.map((p) => (
+            <a href={p.href} aria-current={activa(p.href) ? 'page' : undefined}>
+              <span class="sis-tab-icono" aria-hidden="true">{p.icono}</span>
+              <span>{p.texto}</span>
+            </a>
+          ))}
+        </nav>
+      </header>
+
       <h1 class="sis-titulo">{title}</h1>
       <slot />
     </div>

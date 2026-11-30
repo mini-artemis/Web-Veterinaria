@@ -29,8 +29,13 @@ cercana (por ejemplo `us-east`). Conéctala al proyecto: Vercel agrega sola la v
 | `TURNSTILE_SECRET_KEY` | Secret Key de Turnstile (paso 5) |
 | `TURNSTILE_SITE_KEY` | Site Key de Turnstile (paso 5) |
 | `PAISES_PERMITIDOS` | Opcional, por defecto `MX` (códigos separados por coma) |
+| `CRON_SECRET` | Opcional: llave que protege el cron diario `/api/cron/citas-no-asistidas` (Vercel la envía en `Authorization: Bearer ...`) |
 
 Después de cambiar variables hay que volver a publicar: **Deployments → ⋯ → Redeploy**.
+
+### Cron job diario (7:00 p. m. hora de México)
+
+`vercel.json` programa `/api/cron/citas-no-asistidas` todos los días a las `01:00 UTC` (`7:00 p. m.` en `America/Mexico_City`, UTC-6) para marcar automáticamente como `no_asistio` las citas programadas hasta el día en curso que no fueron confirmadas. En local también se puede probar con `pnpm cron:citas`.
 
 ## 4. Crear las tablas y tu administrador
 
